@@ -9,7 +9,13 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+## Esito della variante WSL
+
+**Prova diagnostica in `prova/tandem-q2k-wsl`.** Il ramo parte da `prova/tandem-q2k`. Con `--batch-size 512`, `--ubatch-size 256` e margine GPU 768 MiB la cache sale a 7.360 MiB su 12.480 MiB. Si vorrebbero tenere i restanti 5.120 MiB in un blocco di RAM con [`LLAMA_MOE_ARENA_MIB=auto`](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md).
+
+L'avvio isolato senza chiave e senza rete ha confermato 41/41 strati affidati a CUDA, uno slot da 262.144 e il rifiuto del blocco di RAM. Tandem segnala che `blk.0.ffn_up_exps.weight` non risulta mappato da un file. Il caricamento prosegue senza questa ottimizzazione. Prova interrotta a questo punto. Nessuna misura API attribuita a questa variante. La sezione risultati più sotto riguarda il branch di partenza.
+
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-wsl` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
@@ -160,15 +166,15 @@ Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker co
 
 Sul PC di riferimento Windows 11 Pro usa un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB con driver 610.88. La VM di Docker vede 7,71 GiB di RAM. La prova usa WSL 3.0.5 in modalità WSL 2, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1.
 
-Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria con caricamento su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 262.144 token occupa circa 2,66 GiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 1024` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
+Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria con caricamento su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 262.144 token occupa circa 2,66 GiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 768` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
 
 ```powershell
 $cfg = docker compose config --format json | ConvertFrom-Json
 $paramsT = [string[]]$cfg.services.llm.command
-docker run --rm --pull never --network none --gpus all --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
+docker run --rm --pull never --network none --gpus all -e LLAMA_MOE_ARENA_MIB=auto --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
-### Risultati del 21 dicembre 2026
+### Risultati del branch iniziale `prova/tandem-q2k` del 21 dicembre 2026
 
 Il piano della build `b0-24fcb784` (v0.7.3) ha riconosciuto i tre GGUF come un unico MoE da 256 esperti e ha aggiunto `-ngl 99 -cmoe --moe-cache-mib auto`. Il modello si è caricato in 17,4 secondi. Il servizio usa `stop_grace_period: 90s` per permettere a Docker di terminare il server anche dopo una lunga inattività.
 
