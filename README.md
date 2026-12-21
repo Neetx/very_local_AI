@@ -9,6 +9,25 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
+## Come usa Qwen4 la RTX 5070 Ti del progetto Tandem
+
+Il [README degli autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta una 5070 Ti da 16 GB con 16 GB di RAM e i5-12400F, DDR4 e NVMe PCIe 4.0. Non c'è una riga specifica per 15 GB. Il server sul PC locale vede 15,9 GiB di VRAM totale, circa 15.011 MiB liberi nella verifica diagnostica e 7,7 GiB di RAM in WSL.
+
+- La misura di **266 tok/s** è di Tandem v0.7.0. Un utente, partenza a freddo e generazione greedy. La colonna del tempo al primo token riporta **11,6 s** con un prompt da 16k. [I risultati storici](https://github.com/ewhacc/tandem.cpp/blob/main/docs/results.md) separano le misure di generazione breve da quelle con prompt lunghi.
+- Il [registro del launcher](https://github.com/ewhacc/tandem.cpp/blob/main/tandem-run.py#L50-L72) sceglie `unsloth/Qwen4-35B-A3B-GGUF`, due file `UD-Q4_K_XL` (circa 33,7 GiB complessivi) e `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` (1,9 GiB). Gli autori raccomandano la testa aggiornata il 7 dicembre. Questi file non sono stati scaricati. Prima di usarli serve approvazione e verifica della provenienza e degli hash.
+- La [guida ai parametri](https://github.com/ewhacc/tandem.cpp/blob/main/docs/tuning.md#what-tandem-server-adds) parte da uno slot e 16.384 token, con cache automatica per gli esperti. Con la testa separata aggiunge `--spec-type draft-mtp --spec-draft-sampling probabilistic --spec-draft-n-max 3 -bs` e colloca `token_embd.weight` su CUDA0. Usa `LLAMA_MTP_DRAFT_VOCAB=100000`, `LLAMA_MOE_DRAFT_CUT=auto` e `LLAMA_MOE_VRAM_FREQ=auto`. L'esempio con `-lm none` si riferisce a **64 GB di RAM**. Per 16 GB le regole del launcher mantengono `mmap` e aggiungono `--cache-ram 0`.
+
+### Verifica locale del solo piano
+
+Nel branch `prova/tandem-q2k-piano-16k` si verifica cosa sceglierebbe il launcher con i GGUF approvati. Usa l'immagine del passo 2 e il volume del passo 3. Questo comando non avvia il server né modifica Compose.
+
+```powershell
+$image = docker compose config --images
+docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
+```
+
+Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Nessun benchmark a 16k su questo branch. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio e le misure seguenti riguardano il profilo da 262.144 token del branch di partenza.
+
 ## Esito della variante con cache per frequenza
 
 Su `prova/tandem-q2k-freq`, `--batch-size 512`, `--ubatch-size 256` e margine 768 MiB restano come nella variante `prova/tandem-q2k-wsl`. Lì Tandem ha rifiutato il blocco di RAM per gli esperti, perché non ha riconosciuto una mappatura dal file. Qui `LLAMA_MOE_VRAM_FREQ=auto` consente di conservare gli esperti più frequenti. A 262.144 token e Q2_K, la build v0.7.3 `b0-24fcb784` ha caricato lo slot CUDA in 10,9 s.
