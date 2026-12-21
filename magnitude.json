@@ -2,7 +2,7 @@
   "autoDownloadUpdates": false,
   "modelIdleTimeoutMinutes": 3,
   "memoryLimits": {
-    "host": { "maxBytes": 5905580032 },
+    "host": { "maxBytes": 4294967296 },
     "vram": { "maxBytes": 15032385536 }
   },
   "network": {

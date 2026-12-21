@@ -2,7 +2,7 @@
 
 Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k` |
+| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-limiti` |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/inference/v1` |
 | Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
@@ -13,19 +13,19 @@ Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/ma
 
 Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
 
-## Primo tentativo a contesto lungo
+## Secondo tentativo a contesto lungo
 
-**Configurazione sperimentale, da non usare per il servizio quotidiano.** Su `prova/magnitude-q2k-contesto` Magnitude 0.3.47 usa al massimo 5,5 GiB di RAM e 14 GiB di VRAM secondo `magnitude memory show`. La VM ha 7,71 GiB. Le misure più sotto si riferiscono a `prova/magnitude-q2k` senza questi limiti.
+**Configurazione sperimentale, instabile a 128k.** Su `prova/magnitude-q2k-limiti` Magnitude 0.3.47 vede 4 GiB di RAM e 14 GiB di VRAM come budget. Compose limita il container a 6,5 GiB senza swap. Nella VM WSL da 7,71 GiB i valori effettivi di `memory.max` e `memory.swap.max` erano 6.979.321.856 e 0 byte.
 
-Prima della prova il servizio del branch originale rispondeva su `/health` ma il processo di inferenza era terminato. Il contatore `oom_kill` del container riportava 1. Dopo aver verificato i pesi e ricreato il servizio con i limiti indicati, il controllo breve ha restituito i tre codici corretti. Su 1.088 token di input e 144 di output ha letto 153,7 tok/s e generato 32,2 tok/s. All'inizio della misura successiva `memory.swap.current` era già circa 1,83 GiB.
+La calibrazione da 1.088 token ha generato 144 token e trovato i tre codici. Velocità interne di 202,5 tok/s in ingresso e 33,3 tok/s in uscita. Il primo frammento è arrivato dopo 56,39 s con caricamento del modello, di cui 5,50 s misurati dal motore.
 
-Il contatore locale ha verificato **131.072 token di input**. Nessun primo token ricevuto prima dello stallo. La richiesta, `/health` e il comando di arresto del servizio non hanno risposto, e WSL ha segnalato `WSAETIMEDOUT`. La GPU era quasi inattiva. Questo tentativo non consente di riportare una velocità. Non ripetere a 262k con questa configurazione. Il branch successivo applica un limite anche al container.
+Il contatore locale ha verificato **131.072 token di input**. Il flusso è stato interrotto con `docker compose stop` dopo circa 5 minuti senza una misura valida del primo token. Il controllo di salute non rispondeva, la GPU era inattiva e `/proc/pressure/memory` nella VM indicava `full avg60=96.59`. Lo swap della VM era quasi tutto libero. Docker ha segnalato uscita 137 dopo lo stop, con `OOMKilled=false`. Non equivale a una terminazione automatica per memoria esaurita. Non ripetere a 262k in questa configurazione.
 
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
-- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k` e segui i passi sotto.
+- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-limiti` e segui i passi sotto.
 - Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
 - Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
@@ -38,7 +38,7 @@ Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vu
 
 Invia i tre campi a **ogni turno** su Chat Completions. I limiti dei profili sono applicati alla richiesta. Magnitude ha i propri valori predefiniti se il client omette i campi. Con un SDK che supporta `extra_body` passa `thinking_budget_tokens` in quel dizionario. Evita di inviare contemporaneamente `max_tokens` e `max_completion_tokens`. Il formato di llama.cpp usa un altro nome per il budget.
 
-Il [limite di ragionamento](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/inference/engine/serving/src/chat.rs#L1542-L1674) rientra nel totale generato, insieme al testo e alle richieste di strumenti. Nel contesto conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Durante lo sviluppo mantieni l'input formattato sotto 220.000 token e compatta la cronologia prima che esaurisca lo spazio. Con `finish_reason: length` scarta eventuali chiamate troncate. Mostra `message.content` senza stampare `reasoning_content`.
+Il [limite di ragionamento](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/inference/engine/serving/src/chat.rs#L1542-L1674) rientra nel totale generato, insieme al testo e alle richieste di strumenti. Nel contesto conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. I massimi in tabella sono aritmetici. Compatta la cronologia in base alla capacità verificata con prove reali sulla tua macchina. Con `finish_reason: length` scarta eventuali chiamate troncate. Mostra `message.content` senza stampare `reasoning_content`.
 
 ## 1. Prerequisiti e immagine
 
@@ -93,6 +93,18 @@ I due comandi di popolamento usano `--user 0:0` per scrivere nel volume vuoto. L
 $config = Get-Content -Raw .\magnitude.json | ConvertFrom-Json
 $config.network.apiKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 New-Item -Path .\.env.magnitude.json -ItemType File -Value ($config | ConvertTo-Json -Depth 8) | Out-Null
+```
+
+**Se hai già una copia di un'altra prova Magnitude**, controlla le differenze tra i due file pubblici con `git diff prova/magnitude-q2k HEAD -- magnitude.json`. Se nella copia privata avevi personalizzato altri campi riportali a mano nel nuovo profilo. Git lascia invariato il secret. Per applicare la configurazione di questo branch conservando la chiave esegui in PowerShell, con il servizio fermo,
+
+```powershell
+docker compose stop llm
+if ($LASTEXITCODE -ne 0) { throw 'Arresto fallito' }
+$config = Get-Content -Raw .\magnitude.json | ConvertFrom-Json
+$config.network.apiKey = (Get-Content -Raw .\.env.magnitude.json | ConvertFrom-Json).network.apiKey
+if (!$config.network.apiKey -or $config.network.apiKey.Length -lt 32) { throw 'Controlla il secret' }
+$config | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath .\.env.magnitude.json -NoNewline -Encoding utf8
+docker compose up -d --force-recreate --pull never llm
 ```
 
 Crea il volume di stato dedicato e prepara la cartella di configurazione con UID 1000 prima che Docker vi monti il secret in sola lettura. Il comando è ripetibile.
