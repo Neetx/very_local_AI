@@ -4,9 +4,10 @@ services:
     platform: linux/amd64
     gpus: all
     # Lascia spazio al backend Docker nella VM WSL da 7,71 GiB.
-    # RAM e RAM+swap uguali impediscono lo swap del container.
+    # Fino a 1 GiB di swap oltre a 6,5 GiB di RAM.
     mem_limit: 6656m
-    memswap_limit: 6656m
+    memswap_limit: 7680m
+    cpus: '8.0'
     user: "1000:1000"
     read_only: true
     cap_drop: [ALL]

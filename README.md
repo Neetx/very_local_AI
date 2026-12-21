@@ -2,7 +2,7 @@
 
 Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-limiti` |
+| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-swap` |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/inference/v1` |
 | Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
@@ -13,19 +13,15 @@ Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/ma
 
 Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
 
-## Secondo tentativo a contesto lungo
+## Controllo preliminare con 2,5 GiB per il motore
 
-**Configurazione sperimentale, instabile a 128k.** Su `prova/magnitude-q2k-limiti` Magnitude 0.3.47 vede 4 GiB di RAM e 14 GiB di VRAM come budget. Compose limita il container a 6,5 GiB senza swap. Nella VM WSL da 7,71 GiB i valori effettivi di `memory.max` e `memory.swap.max` erano 6.979.321.856 e 0 byte.
-
-La calibrazione da 1.088 token ha generato 144 token e trovato i tre codici. Velocità interne di 202,5 tok/s in ingresso e 33,3 tok/s in uscita. Il primo frammento è arrivato dopo 56,39 s con caricamento del modello, di cui 5,50 s misurati dal motore.
-
-Il contatore locale ha verificato **131.072 token di input**. Il flusso è stato interrotto con `docker compose stop` dopo circa 5 minuti senza una misura valida del primo token. Il controllo di salute non rispondeva, la GPU era inattiva e `/proc/pressure/memory` nella VM indicava `full avg60=96.59`. Lo swap della VM era quasi tutto libero. Docker ha segnalato uscita 137 dopo lo stop, con `OOMKilled=false`. Non equivale a una terminazione automatica per memoria esaurita. Non ripetere a 262k in questa configurazione.
+**Configurazione insufficiente secondo il piano di Magnitude.** Su `prova/magnitude-q2k-swap` il container ha 6,5 GiB più 1 GiB di swap e una quota di 8 CPU. Magnitude ha un budget di 2,5 GiB per la RAM e 14 GiB per la VRAM. Con questi valori `magnitude models context` segnala che al profilo da 262.144 token mancano 102,9 MB. Il primo profilo inferiore indicato come compatibile è 192K. Non è stata inviata una richiesta di generazione su questo branch. I dati storici sotto si riferiscono alla prova originale.
 
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
-- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-limiti` e segui i passi sotto.
+- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-swap` e segui i passi sotto.
 - Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
 - Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
