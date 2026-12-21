@@ -1,28 +1,35 @@
 # Qwen4 su Basalt con 262.144 token utili
 
-Branch `prova/basalt-nvfp4-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 Ti da 16 GB. Nessun aggiornamento hardware. Per il servizio usa [compose.yaml](compose.yaml). Per i parametri delle richieste vedi [chat](chat.json) e [coding agent](coding-agent.json).
+Branch `prova/basalt-cache-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 Ti da 16 GB. Nessun aggiornamento hardware. Per il servizio usa [compose.yaml](compose.yaml). Per i parametri delle richieste vedi [chat](chat.json) e [coding agent](coding-agent.json).
 
 ## Cosa misuriamo
 
-**Prova a finestra piena completata con WSL standard** il 21 dicembre 2026. Driver 610.88, 16 GB di VRAM e 16 GB di RAM. La VM disponeva di 7,71 GiB. Compose limitava il container a 6,5 GiB di RAM e 1 GiB di swap. Il modello era caricato. Una sola generazione, senza prefisso in cache.
+**Finestra piena completata con WSL standard** il 21 dicembre 2026. Driver 610.88 sulla RTX 5070 Ti da 16 GB, RAM di sistema 16 GB e VM da 7,71 GiB. La configurazione limita Docker a 6,5 GiB più 1 GiB di swap per il servizio. Il controller non ha registrato arresti per memoria esaurita.
 
-| Input effettivo | Output | Lettura | Generazione interna | Primo frammento | Primo testo visibile | Totale client |
-|---:|---:|---:|---:|---:|---:|---:|
-| 262.000 | 144 | 1.701 tok/s | 7,3 tok/s | 154,92 s | 161,41 s | **341,81 s** |
+| Prova | Input | Riutilizzati | Output | Lettura tok/s | Generazione tok/s | Primo frammento | Testo visibile | Totale |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Basalt di questo ramo, prima richiesta | 262.000 | 0 | 144 | 1.855,8 | 8,8 | 142,38 s | 146,97 s | **158,05 s** |
+| Basalt di questo ramo, istruzione finale modificata | 262.000 | 0 | 144 | 1.957,0 | 20,9 | 134,37 s | 136,08 s | 141,00 s |
+| Basalt senza cache `57f6bb5` | 262.000 | 0 | 144 | 1.701,0 | 7,3 | 154,92 s | 161,41 s | 341,81 s |
+| Tandem UD-Q4_K_XL + MTP, WSL standard `b39ae40` | 262.000 | 0 | 144 | 1.011,3 | 17,40 | 259,25 s | 263,52 s | 267,46 s |
+| Tandem UD-Q4_K_XL + MTP, WSL a 10 GiB `a7ebfbf` | 262.000 | 0 | 144 | 1.014,0 | 16,64 | 258,52 s | 262,97 s | 267,12 s |
+| Magnitude Q2_K, WSL a 10 GiB `e3bd675` | 262.000 | 0 | 144 | 1.541,4 | 9,49 | 170,62 s | 178,77 s | 185,70 s |
 
-Il server ha confermato 262.152 token configurati, uno slot e 262.000 token nuovi. Zero token riusati e 28 di ragionamento su 144. `finish_reason=length`, flusso completo e tre codici esatti nella prima riga. Sono state accettate 47 delle 105 proposte del drafter. Verificati GPU, SHA-256 integrale, `/health` 200, modello `qwen4` e HTTP 401 per la stessa richiesta senza chiave.
+Ogni riga è una misura singola a modello pronto. Velocità interne e tempi del client sono distinti. I motori usano pesi diversi. La prima richiesta di questo branch ha confermato 262.000 nuovi token, 144 generati di cui 29 di ragionamento e prima riga esatta con i tre codici. Flusso completo fino a `[DONE]`, `finish_reason=length`. Il modello ha accettato 47 delle 98 proposte del drafter. Verificati GPU, SHA-256 integrale, slot singolo, `/health` e `/v1/models` 200, modello `qwen4` e HTTP 401 per la stessa POST senza credenziali.
 
-**C'è una pausa lunga durante l'uscita.** Il motore ha rendicontato 154,03 s di lettura e 19,80 s di generazione. Restano 167,98 s nel tempo misurato dal client. Il contatore di generazione è rimasto a 48 mentre aumentavano le letture. Dal primo frammento alla fine il client ha ricevuto in media circa **0,77 tok/s** contando i 143 token successivi. Non usare il valore interno di 7,3 tok/s per stimare quell'intervallo. Il container ha registrato circa 568 GB di letture cumulative, 1 GiB di swap e `oom_kill 0`. I byte letti dal container non equivalgono alle letture fisiche dell'SSD. La cache GPU conteneva 5.614 esperti su 10.240. Il server ha riportato 0 MiB di cache esperti in RAM.
+**Riuso tra richieste.** Nella seconda POST abbiamo cambiato soltanto “dieci controlli” in “sette controlli” alla fine del registro. Il server ha contato nuovamente tutti i 262.000 token come nuovi, senza riutilizzo. I tre codici erano corretti, con 28 token di ragionamento e 49 delle 101 proposte accettate. Questa prova modifica il testo precedente, non aggiunge una cronologia completa di conversazione. I 20,9 tok/s sono relativi a quella singola risposta di 144 token. Non si può attribuire la differenza di velocità a un prefisso già in cache. Il servizio ha raggiunto 1 GiB di swap e `oom_kill` è rimasto a zero.
 
-La spiegazione più probabile è una seconda lettura. [Basalt spezza il turno](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service.py#L214-L242) in corrispondenza del budget di ragionamento. Con [`--prompt-cache 0`](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/configuration/index.md#L235) non può sfruttare il prefisso come nella configurazione standard. Le [statistiche aggregate](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service_finish.py#L40-L46) non rendono esplicito il costo della seconda lettura.
+Con questa impostazione il tempo totale della prima richiesta si è ridotto del 53,8% rispetto a Basalt senza cache. Il campione finale mostrava 814 MiB di VRAM disponibile, 2.867 MiB di RAM libera su Windows, circa 858 MiB di swap del servizio e 367 GB di letture Docker cumulative. La cache GPU conteneva 5.580 esperti su 10.240. Il server ha riportato 0 MiB di cache esperti in RAM. La quantità di letture Docker non equivale ai byte fisici sul dispositivo.
 
-Per confronto, la prova storica su `prova/magnitude-q2k-wsl10` ha impiegato 185,70 s in totale ma richiedeva WSL temporaneamente a 10 GiB. Con WSL predefinito Magnitude non aveva terminato questo stesso input.
+Per confrontare i profili locali leggi `git show prova/tandem-batch-262k:README.md`. Il riferimento per Basalt privo di cache è `git show 57f6bb5:README.md`. Quest'ultimo ha richiesto circa 168 s di attesa che non comparivano nei tempi interni. I due profili a 10 GiB richiedono l'aumento temporaneo di WSL e non sono necessari per avviare questa configurazione.
+
+[Basalt passa dal ragionamento al testo](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service.py#L511-L556) con una nuova chiamata al motore quando termina il budget di pensiero. Con `--prompt-cache 0` il motore [scarta lo stato riutilizzabile](https://github.com/jesdga95/basalt/blob/v0.10.0/src/program/serve/request_finish.cpp#L55-L57) e deve ricominciare a leggere il prompt. I [tempi restituiti al client](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service_finish.py#L86-L95) riportano la prima lettura senza isolare il costo della seconda. Questa variante abilita `--prompt-cache 2 --prompt-cache-every 0`. La richiesta di misura va inviata dopo aver ricreato il container e prima di qualsiasi altra generazione, per distinguere il riuso interno da una richiesta già elaborata.
 
 ### Perché questi parametri
 
 - Il [server di Basalt](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/prompt.py#L12) riserva 8 token. Con `--max-context 262152` restano 262.144 token utili all'unico slot. La cache KV in NVFP4 risparmia memoria, con un possibile costo in precisione. `--kv-pool full` richiede la capienza dell'intero slot all'avvio.
 - Il [pack NVFP4](https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt) da 34,38 GB include DFlash 2 e la testa MTP. Il motore sceglie il drafter predefinito. `--ple-io direct` permette di leggere la tabella n-gram dall'SSD. La distribuzione degli esperti fra GPU, RAM e disco è automatica. Il caricamento non deve occupare tutta la RAM di WSL.
-- La configurazione è per una prova senza riuso del prompt. Il server non conserva checkpoint di prefisso e non anticipa token copiando sequenze ripetute del registro sintetico. La cache delle righe della tabella è ridotta a 32.768 righe. Le misure non prevedono la latenza dei turni successivi di un agente reale.
+- La prova parte a modello caricato con zero richieste precedenti. Il server può riusare lo stato tra passate dello stesso turno. Impostiamo due checkpoint, disattiviamo quelli periodici e impediamo di anticipare token copiando sequenze ripetute del registro sintetico. La cache delle righe della tabella è ridotta a 32.768 righe. Le misure non prevedono la latenza dei turni successivi di un agente reale.
 - Root e pesi sono in sola lettura. `/data` e `/tmp` sono temporanei. Non ci sono strumenti del PC attivi. Il binding sul loopback Windows riguarda solo la porta API. DNS e masquerading sono limitati nella rete Docker. Non sostituiscono un firewall.
 
 ## Origine dei file
@@ -36,7 +43,7 @@ Per il modello usa la [revisione HF](https://huggingface.co/jesdga/Qwen4-35B-A3B
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/basalt-nvfp4-262k
+git switch prova/basalt-cache-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm

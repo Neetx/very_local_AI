@@ -42,7 +42,7 @@ services:
       --max-context 262152 --max-running 1 --vision off
       --kv nvfp4 --kv-pool full --ple-io direct --ple-row-cache 32768
       --prefill auto:8192 --stall-seconds 300
-      --prompt-cache 0 --suffix-draft 0
+      --prompt-cache 2 --prompt-cache-every 0 --suffix-draft 0
       --conversation-cache-mib 0 --conversation-cache-min-free-mib 16384
       --reasoning-effort low --reasoning-budget-tokens 2048
       --totals-file none
