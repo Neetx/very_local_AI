@@ -1,8 +1,8 @@
 {
-  "model": "qwen4",
+  "model": "local:qwen4-35b-a3b-q2_k:3bce9f711bbd",
   "reasoning_effort": "low",
-  "reasoning_budget_tokens": 2048,
-  "max_tokens": 8192,
+  "thinking_budget_tokens": 2048,
+  "max_completion_tokens": 8192,
   "messages": [
     {
       "role": "user",

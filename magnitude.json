@@ -1,0 +1,15 @@
+{
+  "autoDownloadUpdates": false,
+  "modelIdleTimeoutMinutes": 3,
+  "network": {
+    "apiKey": ""
+  },
+  "models": {
+    "contexts": {
+      "local:qwen4-35b-a3b-q2_k:3bce9f711bbd": 262144
+    },
+    "drafters": {
+      "local:qwen4-35b-a3b-q2_k:3bce9f711bbd": "none"
+    }
+  }
+}

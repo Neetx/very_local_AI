@@ -1,91 +1,71 @@
-# Qwen4 sulla RTX 5070 Ti
+# Qwen4 su RTX 5070 Ti con Magnitude
 
-Un servizio Docker per chat e coding agent testuali con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
+Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore |
+| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k` |
 |---|---|
-| Base URL | `http://127.0.0.1:8080/v1` |
-| Modello | `qwen4` |
-| Chiave API | Contenuto del file locale `api-key.txt` |
-| Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
+| Base URL | `http://127.0.0.1:8080/inference/v1` |
+| Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
+| Chiave API | Campo `network.apiKey` del file locale `.env.magnitude.json` |
+| Richieste | `GET /models` e `POST /chat/completions` sulla base URL indicata |
 
-Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-key.txt` e i tre file in `models`, **parti dal [passo 2](#2-prepara-il-volume)** dopo il riavvio di Windows. Se hai già popolato e verificato il volume, vai al [passo 3](#3-avvia-il-servizio).
+**Solo questo branch** usa il percorso e l'ID nativi di Magnitude. Chi conosce la chiave dedicata può accedere anche all'[interfaccia di gestione](https://docs.magnitude.dev/api/network-access). Non riutilizzare `api-key.txt` e non esporre la porta in LAN.
+
+Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
 
 ## Un branch per ogni prova
 
-`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`. Questo branch, `prova/llama-cpp-q2k-profili`, aggiunge gli stessi profili di `prova/tandem-q2k` per il confronto.
+Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
-Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k` e segui i passi sotto.
+- Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
+- Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
 ## Profili per chat e coding agent
 
-| Richiesta | `reasoning_effort` | `reasoning_budget_tokens` | `max_tokens` | Input massimo con l'intera risposta riservata |
+| Corpo della richiesta | `reasoning_effort` | `thinking_budget_tokens` | `max_completion_tokens` | Input massimo con risposta intera riservata |
 |---|---|---:|---:|---:|
-| [Chat](chat.json), predefinita | `low` | 2.048 | 8.192 | 253.952 |
+| [Chat](chat.json) | `low` | 2.048 | 8.192 | 253.952 |
 | [Coding agent](coding-agent.json) | `high` | 8.192 | 32.768 | 229.376 |
 
-Incolla i tre campi della riga scelta nel corpo JSON di **ogni** POST. Il server usa la riga chat se il client omette i campi. Per un agente che usa un SDK OpenAI con `extra_body` passa `reasoning_budget_tokens` in quel dizionario. Se il client scarta l'estensione, resta il budget di 2.048 anche inviando `high`. Evita `medium` con il template di questo modello.
+Invia i tre campi a **ogni turno** su Chat Completions. I limiti dei profili sono applicati alla richiesta. Magnitude ha i propri valori predefiniti se il client omette i campi. Con un SDK che supporta `extra_body` passa `thinking_budget_tokens` in quel dizionario. Evita di inviare contemporaneamente `max_tokens` e `max_completion_tokens`. Il formato di llama.cpp usa un altro nome per il budget.
 
-- [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B#thinking-control) può rispondere direttamente ai compiti semplici. `low` privilegia la rapidità, `high` lascia più spazio per valutare codice e risultati degli strumenti. I due profili usano i parametri di campionamento suggeriti da Qwen per il ragionamento.
-- Il [budget di ragionamento](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/common/reasoning-budget.cpp) si applica a ciascun blocco. Il [limite totale](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/server-context.cpp) include ragionamento, testo finale e richieste di strumenti. Sono valori per singola risposta, modificabili dal client. Non costituiscono quote rigide di sessione.
-- Conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Per il coding tieni l'input formattato sotto 220.000 token e comprimi la cronologia prima del turno successivo. Usa lo streaming per risposte lunghe. Con `finish_reason: length` controlla che il testo sia completo e scarta eventuali chiamate a funzione troncate.
-- `--reasoning-format deepseek` separa `reasoning_content` dal testo finale. Mostra solo `content` e gestisci `tool_calls` nel client. Il server non esegue azioni sul PC.
+Il [limite di ragionamento](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/inference/engine/serving/src/chat.rs#L1542-L1674) rientra nel totale generato, insieme al testo e alle richieste di strumenti. Nel contesto conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Durante lo sviluppo mantieni l'input formattato sotto 220.000 token e compatta la cronologia prima che esaurisca lo spazio. Con `finish_reason: length` scarta eventuali chiamate troncate. Mostra `message.content` senza stampare `reasoning_content`.
 
-## 1. Prima installazione
+## 1. Prerequisiti e immagine
 
-Su Windows 11 con driver NVIDIA aggiornato e virtualizzazione attiva, esegui da PowerShell come amministratore.
+Su Windows 11 attiva la virtualizzazione, installa il driver NVIDIA e, da PowerShell come amministratore, esegui `wsl --install --no-distribution` se necessario. Completa il riavvio di Windows, inclusi gli aggiornamenti in sospeso. Installa e avvia [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) con WSL 2 e container Linux. Riapri PowerShell. Se il backend riferisce `WslVirtualMachinePlatformNotEnabled` controlla `wsl --status` e il riavvio pendente.
 
 ```powershell
-wsl --install --no-distribution
-```
-
-Salva il lavoro e scegli **Start → icona di alimentazione → Aggiorna e riavvia** se disponibile. [Su alcune versioni di Windows 11](https://blogs.windows.com/windows-insider/2026/04/24/your-windows-update-experience-just-got-updated/) la voce **Riavvia** può rimandare le modifiche in sospeso. Se il menu non offre l'opzione di aggiornamento, controlla **Impostazioni → Windows Update** e usa **Riavvia ora** se richiesto.
-
-Installa [Docker Desktop per Windows x86_64](https://docs.docker.com/desktop/setup/install/windows-install/) per il tuo utente, scegli WSL 2 e avvia Docker Desktop in modalità container Linux. Riapri PowerShell. Per [usare la GPU nel container](https://docs.docker.com/desktop/features/gpu/) basta il driver NVIDIA per Windows e il backend WSL 2. Docker gestisce la propria distribuzione Linux.
-
-Genera la chiave **una sola volta**, se `api-key.txt` manca. Il comando scrive solo se il file è assente.
-
-```powershell
-$bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-New-Item -Path .\api-key.txt -ItemType File -Value ([Convert]::ToBase64String($bytes)) | Out-Null
-```
-
-Il file è in chiaro e ignorato da Git. Tienilo privato. Se lo sostituisci, aggiorna i client e ricrea il container con `docker compose up -d --force-recreate`.
-
-## 2. Prepara il volume
-
-Avvia Docker Desktop. Se compare `WslVirtualMachinePlatformNotEnabled`, controlla `wsl --status` e `Get-Service vmcompute`. Se il servizio manca e Windows deve ancora applicare le modifiche, completa il riavvio con aggiornamento descritto al [passo 1](#1-prima-installazione). Il servizio può risultare fermo finché Docker non lo avvia.
-
-Aspetta che `docker version` mostri sia Client sia Server prima di scaricare l'immagine. La verifica GPU deve elencare la RTX 5070 Ti.
-
-```powershell
-wsl --version
 docker version
 docker compose version
 docker compose config --quiet
-docker compose pull
+docker compose pull llm
 $image = docker compose config --images
+docker image inspect $image --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
 docker run --rm --gpus all --network none --entrypoint nvidia-smi $image -L
-docker volume create qwen4-models
 ```
 
-Usa **una sola** delle due opzioni seguenti nella stessa finestra di PowerShell. Il [volume Linux](https://docs.docker.com/desktop/features/wsl/best-practices/) evita letture frequenti attraverso il filesystem Windows durante l'inferenza. I pesi occupano 25,95 GiB per copia, oltre all'immagine Docker.
+Verifica `linux/amd64`, revisione `174521b49471823fecfab06965fc6752ff6226dc` e RTX 5070 Ti. L'immagine include la CLI e il motore. Non servono installer aggiuntivi.
+
+## 2. Prepara i pesi
+
+Se `docker volume inspect qwen4-models` trova il volume già popolato passa direttamente alla **verifica**. Altrimenti crea il volume con `docker volume create qwen4-models`. Per popolarlo, scegli **una sola** opzione. I GGUF occupano 25,95 GiB per copia. Il volume Linux evita letture ripetute attraverso il filesystem Windows.
 
 **A. Hai già i tre GGUF nella cartella `models` del repository.** Copiali nel volume vuoto. La copia Windows resta intatta. La cartella deve contenere solo i tre file indicati in [SHA256SUMS](SHA256SUMS).
 
 ```powershell
-docker run --rm --no-healthcheck --network none -v "${PWD}/models:/src:ro" -v qwen4-models:/models --entrypoint cp $image -rv --update=none /src/. /models/
+docker run --rm --no-healthcheck --user 0:0 --network none -v "${PWD}/models:/src:ro" -v qwen4-models:/models --entrypoint cp $image -rv --update=none /src/. /models/
 ```
 
 **B. Installazione da zero.** Scarica direttamente nel volume. `curl` è già nell'immagine del server. L'intervallo `[1-3]` indica i tre file.
 
 ```powershell
 $base = 'https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/06c1bf24df22f0045948928730f4ac8169a81f30'
-docker run --rm --no-healthcheck -v qwen4-models:/models -w /models --entrypoint curl $image --proto '=https' --proto-redir '=https' --fail-early -fL --retry 4 -C - -O "$base/Qwen4-35B-A3B-Q2_K-0000[1-3]-of-00003.gguf"
+docker run --rm --no-healthcheck --user 0:0 -v qwen4-models:/models -w /models --entrypoint curl $image --proto '=https' --proto-redir '=https' --fail-early -fL --retry 4 -C - -O "$base/Qwen4-35B-A3B-Q2_K-0000[1-3]-of-00003.gguf"
 ```
 
-**Per entrambe le opzioni, verifica i file nel volume prima del primo avvio.** Se hai riaperto PowerShell, ripeti `$image = docker compose config --images`.
+**Verifica** sempre il volume prima del primo avvio. Se hai riaperto PowerShell, ripeti `$image = docker compose config --images`.
 
 ```powershell
 docker run --rm --no-healthcheck --network none --user 1000:1000 -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum $image -c /SHA256SUMS
@@ -93,37 +73,67 @@ docker run --rm --no-healthcheck --network none --user 1000:1000 -v qwen4-models
 
 Procedi solo se compaiono **tre righe con `OK`** e `$LASTEXITCODE` vale `0`. Se un hash differisce, fermati e riscarica il file dalla revisione indicata. Non correggere il manifest per far passare il controllo.
 
-## 3. Avvia il servizio
+I due comandi di popolamento usano `--user 0:0` per scrivere nel volume vuoto. La verifica e il servizio leggono i file come `1000:1000`. Non copiare nulla sul volume se contiene già i pesi.
+
+## 3. Prepara il secret e avvia
+
+[compose.yaml](compose.yaml) definisce l'unico servizio `llm`. [magnitude.json](magnitude.json) definisce contesto, modello senza drafter esterno, aggiornamenti automatici disattivati e rilascio del modello dopo tre minuti. Il campo della chiave nel file pubblico deve restare vuoto.
+
+**Solo se manca `.env.magnitude.json`**, genera la copia locale con un secret casuale. Il file è in chiaro e ignorato da Git. Tienilo privato. Se il modello non corrisponde all'ID indicato, fermati e controlla i pesi.
 
 ```powershell
-docker compose up -d
+$config = Get-Content -Raw .\magnitude.json | ConvertFrom-Json
+$config.network.apiKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+New-Item -Path .\.env.magnitude.json -ItemType File -Value ($config | ConvertTo-Json -Depth 8) | Out-Null
+```
+
+Crea il volume di stato dedicato e prepara la cartella di configurazione con UID 1000 prima che Docker vi monti il secret in sola lettura. Il comando è ripetibile.
+
+```powershell
+$image = docker compose config --images
+docker volume create magnitude-q2k-data
+docker run --rm --pull never --network none --user 1000:1000 --read-only --cap-drop ALL -v magnitude-q2k-data:/data --entrypoint mkdir $image -p /data/.magnitude
+docker compose up -d --pull never
 docker compose ps
 ```
 
-L'avvio sostituisce il servizio della prova precedente. Attendi lo stato `healthy`. Durante il caricamento `/health` può rispondere con HTTP 503. Usa PowerShell 7 per le richieste seguenti.
+Dopo `healthy` verifica CUDA, i pesi locali rilevati in automatico grazie a `LLAMA_CACHE=/models`, la quantizzazione e `256K (custom)`. La prima compilazione dei kernel può durare diversi minuti. Per seguire la preparazione controlla la voce `Runtime` in `models show`. `models load` richiede il caricamento e può tornare subito. Ripeti `models list --all` fino a `Ready` prima di impostare timeout brevi nel client.
+
+```powershell
+$id = 'local:qwen4-35b-a3b-q2_k:3bce9f711bbd'
+docker compose exec -T llm magnitude hardware
+docker compose exec -T llm magnitude models context $id
+docker compose exec -T llm magnitude models show $id
+docker compose exec -T llm magnitude models load $id
+docker compose exec -T llm magnitude models list --all
+```
+
+Per fermare e riavviare il servizio usa `docker compose stop llm` e `docker compose start llm`. Per modificare la configurazione in un nuovo branch, aggiorna `magnitude.json` e la copia privata mantenendo la chiave. Ricrea il container con `docker compose up -d --force-recreate`. Le modifiche al modello tramite la UI possono fallire perché il JSON è in sola lettura.
+
+## 4. Verifica chat e coding agent
 
 ```powershell
 $api = 'http://127.0.0.1:8080'
-$headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\api-key.txt).Trim() }
-Invoke-RestMethod "$api/health"
-(Invoke-RestMethod "$api/v1/models" -Headers $headers).data.id
-(Invoke-RestMethod "$api/props" -Headers $headers).default_generation_settings.n_ctx
-curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" --data-binary "@chat.json" "$api/v1/chat/completions"
+$base = "$api/inference/v1"
+$headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\.env.magnitude.json | ConvertFrom-Json).network.apiKey }
+(Invoke-WebRequest "$api/health").StatusCode
+(Invoke-RestMethod "$base/models" -Headers $headers).data | Select-Object id,context_length
+curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" --data-binary "@chat.json" "$base/chat/completions"
 ```
 
-Attendi `ok`, `qwen4`, `262144` e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
+Controlla HTTP 200 per la salute del servizio, ID e `262144` per il modello e HTTP 401 per l'ultima richiesta priva di chiave.
 
 ```powershell
-$chat = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\chat.json
+$chat = Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\chat.json
 $chat.choices[0].message.content
 $chat.usage
 $chat.timings
 ```
 
-La risposta attesa è **11:30**. Prova il coding agent nella stessa finestra. Lo strumento `read_file` è solo una dichiarazione nel JSON. Il modello deve richiedere `src/example.py` e il client decide se soddisfare la richiesta.
+La risposta attesa è **11:30**. Prova il coding agent nella stessa finestra. Lo strumento `read_file` è solo una dichiarazione nel JSON.
 
 ```powershell
-$agent = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\coding-agent.json
+$agent = Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\coding-agent.json
 $agent.choices[0].finish_reason
 $agent.choices[0].message.tool_calls.function
 ```
@@ -136,86 +146,73 @@ $message = $agent.choices[0].message
 $code = "def first_even(values):`n    return next((v for v in values if v % 2 == 0), None) or -1"
 $question.messages += @($message, @{role='tool'; tool_call_id=$message.tool_calls[0].id; content=$code})
 $body = $question | ConvertTo-Json -Depth 20 -Compress
-$fix = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+$fix = Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
 $fix.choices[0].message.content
 ```
 
 Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve conservare il primo pari e restituire `-1` quando manca. Verifica gli assert proposti prima di usare la modifica.
 
-Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker compose up -d`.
 
-## Prestazioni e memoria
+## Risultati sulla RTX 5070 Ti
 
-Il PC esaminato il 21 dicembre 2026 monta un Ryzen 5 3600 (6 core, 12 thread), 2 × 8 GiB di RAM a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB (driver 610.88) con Windows 11 Pro x64. Al controllo erano liberi circa 15 GiB di VRAM e 9,7 GiB di RAM. Windows e WSL condividono la RAM fisica. Il [limite predefinito di WSL](https://learn.microsoft.com/en-us/windows/wsl/wsl-config) è circa 8 GiB su questa macchina.
+Il 21 dicembre 2026 la macchina aveva un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe, RTX 5070 Ti 16 GB e driver 610.88. Windows 11 Pro con Docker Desktop 4.103.0 e WSL 2 lasciava alla VM 7,71 GiB di RAM. Magnitude ha identificato `qwen4exp`, Q2_K, CUDA e 262.144 token. L'analisi di Magnitude stimava 180 esperti su 256 nella cache GPU. La tabella riporta invece **misure delle risposte HTTP**.
 
-Sul PC di riferimento sono installati WSL 3.0.5, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1. La versione del pacchetto WSL è distinta dalla modalità WSL 2.
-
-### Profili chat e coding agent del 21 dicembre 2026
-
-Le richieste usano i file JSON del branch e il sorgente fittizio del passo 3. La chat è la prima richiesta dopo l'avvio. Ogni riga è una singola risposta con campionamento, senza seed fissato. I risultati possono variare. La velocità di lettura riguarda solo l'input nuovo, quella di generazione include il ragionamento. Il tempo è misurato dal client.
-
-| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo totale |
 |---|---:|---:|---:|---:|---:|
-| Chat | 87 (0) | 162 | 6,4 | 28,5 | 19,34 s |
-| Richiesta di `read_file` | 262 (0) | 48 | 83,5 | 39,0 | 4,47 s |
-| Risposta col sorgente simulato | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s |
+| Prima chat con compilazione e caricamento | 87 (0) | 204 | 20,9 | 37,2 | 253,32 s |
+| Prima richiesta di `read_file` | 262 (0) | 87 | 39,2 | 27,2 | 14,03 s |
+| Prima correzione | 389 (349) | 353 | 23,9 | 48,1 | 10,39 s |
+| Chat a caldo | 87 (0) | 310 | 109,7 | 57,0 | 7,75 s |
+| Recupero nel registro sintetico | 16.316 (0) | 17 | 3.534,2 | 30,6 | 5,42 s |
+| Chat ripetuta a caldo | 87 (0) | 222 | 174,1 | 71,2 | 3,84 s |
+| Seconda richiesta di `read_file` | 262 (0) | 50 | 169,8 | 42,1 | 2,88 s |
+| Seconda correzione | 352 (312) | 321 | 45,2 | 50,5 | 7,33 s |
 
-Con llama.cpp `b13559-6a72ead81` e Q2_K la chat ha indicato le 11:30. L'agente ha chiesto il file corretto, proposto un ciclo che restituisce anche zero e fornito due assert validi. Ha aggiunto testo alla risposta benché fosse richiesto solo il codice. Il controllo è stato manuale, senza esecuzione. Il server ha separato il ragionamento dal testo finale. Verificati uno slot CUDA da 262.144 token, `/health`, `/v1/models` e HTTP 401 senza chiave.
+I [tempi di Magnitude](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/inference/engine/serving/src/chat.rs#L675-L702) contano solo l'input nuovo in lettura e i token successivi al primo in generazione. Il tempo totale è misurato dal client e include le attese. Il campionamento non ha un seed fissato. Le chat hanno indicato le 11:30 e l'agente ha richiesto il percorso corretto. Entrambe le correzioni gestivano lo zero e proponevano due assert corretti alla revisione manuale. Un esempio così piccolo non misura l'affidabilità su un intero progetto.
 
-Con un budget di prova ridotto a 32 token, il ragionamento ricontato con `/tokenize` è stato di 32 token e il risultato aritmetico era errato. Con i valori predefiniti la stessa domanda ha ricevuto il risultato corretto. Con `max_tokens: 8` il server ha restituito otto token, `finish_reason: length` e testo finale vuoto. Una richiesta in streaming si è chiusa con `[DONE]`. La prova verifica il meccanismo dei limiti senza generare 32.768 token. `/props` riporta `n_predict: -1` nei parametri generici del task. Controlla gli argomenti effettivi con `docker compose config` e i dati di utilizzo della risposta.
+Verificati HTTP 401 senza chiave, risposta autenticata, streaming fino a `[DONE]` e arresto con `finish_reason: length` a 8 token. Con `thinking_budget_tokens: 32` il modello ha sbagliato un calcolo risolto con il profilo chat. La risposta distingue ragionamento e testo finale, ma non espone un conteggio separato dei token di ragionamento. Non sono stati verificati con una risposta completa i massimi di 8.192 e 32.768.
 
-Il servizio usa `stop_grace_period: 90s` perché, dopo la compilazione di Tandem, il container precedente ha impiegato più di dieci secondi a fermarsi. Il volume esterno e la chiave sono rimasti intatti.
+**Confronto.** Con gli stessi pesi e la stessa finestra, su `prova/llama-cpp-q2k-profili` la chat ha generato 28,5 tok/s e la correzione 44,1. Su `prova/tandem-q2k-statico` la chat ha generato 31,6–32,5 tok/s e la correzione 43,8–45,5. Su `prova/tandem-q2k-idle` abbiamo osservato 42,0 e 43,6 tok/s. Campionamento, stato delle cache e testi prodotti sono variabili. I singoli risultati non costituiscono medie.
 
-### Misure iniziali su `prova/llama-cpp-q2k` prima dei profili
+Sul registro sintetico qui sotto, a server già caricato, Magnitude ha restituito il primo frammento di testo o ragionamento dopo **4,90 s** e la risposta visibile dopo 5,42 s. Tandem a ripartizione fissa ha impiegato 48,32 e 48,60 s. Entrambi hanno restituito il codice esatto. Il testo ripetitivo favorisce il riuso e non rappresenta una base di codice reale. Il recupero su questo esempio non misura la qualità su 262.144 token. Per ripetere la verifica del contenuto nella stessa sessione PowerShell usa i comandi seguenti. Per misurare il primo frammento serve lo streaming.
 
-Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno slot da 262.144 token e nessun modello ausiliario. Verificati `/health`, elenco modelli, chat, streaming fino a `[DONE]` e rifiuto HTTP 401 della stessa POST senza chiave. Dopo le prove Docker indicava 4,58 GiB su 7,71 GiB per il container. Sulla scheda erano occupati 15.010 MiB totali, incluso il desktop, con 988 MiB liberi.
+```powershell
+$request = Get-Content -Raw .\chat.json | ConvertFrom-Json
+$line = "Il servizio di collaudo ha completato la verifica ordinaria senza segnalare anomalie.`n"
+$request.messages[0].content = "Nel registro seguente cerca il codice della sola eccezione. Restituisci solo quel codice.`n" + $line * 427 + "Eccezione di rilascio, codice VELA-5931.`n" + $line * 428 + "Quale codice era indicato per l'eccezione di rilascio?"
+$body = $request | ConvertTo-Json -Depth 8
+$long = Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+$long.choices[0].message.content
+$long.usage
+$long.timings
+```
 
-| Prova di chat | Input totale (in cache) | Output | Lettura input nuovo | Generazione | Tempo totale |
-|---|---:|---:|---:|---:|---:|
-| Prima richiesta dopo l'avvio | 36 (0) | 256 | 5,7 tok/s | 31,4 tok/s | 14,51 s |
-| Tre frasi, [parametri Qwen per risposte dirette](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices) | 45 (13) | 69 | 43,8 tok/s | 36,3 tok/s | 2,63 s |
-| Stesso testo, `temperature: 0` | 45 (41) | 79 | 11,5 tok/s | 43,3 tok/s | 2,16 s |
+### Uso della memoria e costo del risveglio
 
-Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
+Windows ha raggiunto il **97–98% della memoria impegnabile**, con soli 575–943 MiB di margine durante alcune prove e 2,5–3,2 GiB di RAM fisica disponibile. Il [limite di memoria impegnabile](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows) include il file di paging automatico. Non sono stati modificati i limiti di WSL o le impostazioni di Windows. Le richieste professionali lunghe e il multitasking richiedono cautela. Per questa ragione non è stata eseguita una richiesta a finestra quasi piena.
 
-**Contesto lungo ancora da verificare.** Il server alloca la finestra richiesta. Le prove brevi non misurano il tempo per caricare 250k token né quanto bene il modello recuperi informazioni lontane. Per verificarlo servono un documento di lunghezza nota, il conteggio `usage.prompt_tokens` e una domanda con risposta controllabile. Non estrapolare i tempi della tabella a un documento di queste dimensioni.
+Il caricamento iniziale e quello dopo una pausa hanno un costo diverso. Con `modelIdleTimeoutMinutes: 3`, il modello è passato a `Unloaded` dopo l'inattività e il servizio è rimasto `healthy`. La VRAM totale occupata è scesa da 14.311 a 793 MiB, il margine di memoria impegnabile è risalito a 14.756 MiB. La chat successiva ha ricaricato il modello e ha risposto correttamente in **65,96 s complessivi**. Con 87 token nuovi e 187 generati il server ha misurato 18,1 tok/s in lettura e 27,9 in generazione. Tandem con sospensione ha impiegato 16,84 s complessivi nella stessa prova con 145 token generati. Una singola prova non garantisce il tempo di ricaricamento.
 
-### Da quali prove derivano le scelte
+Per sessioni continuative di coding la lettura rapida del contesto rende Magnitude interessante. Per chat brevi separate da pause frequenti, considera il costo del risveglio. Un timeout del client di almeno due minuti dopo una pausa evita di interrompere il caricamento osservato. Per la prima compilazione usa il comando `models load` del passo 3 prima di inviare richieste.
 
-- [akynte, stesso Q2_K e stessa revisione](https://gist.github.com/akynte/4f252e4a9fa3e152f7351f19c6837fb8) ha misurato 36,8 token/s su RTX 4060 Laptop con 61 GiB di RAM e prompt breve, usando la CPU per parte degli esperti. Da qui il punto di partenza di 512 token per batch e 128 per microbatch.
-- [AI Model Specs](https://stofy.org/measurements/qwen4-35b-a3b-rtx-5070-ti-16gb-ddr4) ha provato la 5070 Ti con un Ryzen 7 5700X3D, 32 GB di RAM e Windows nativo. A circa 120k token di input, sullo stesso GGUF IQ3_XXS, la cache degli esperti di llama.cpp ha aumentato la generazione da 50,1 a 56,2 token/s ma ha allungato l'attesa del primo token da 72 a 117 secondi. Strata ha riorganizzato lo stesso file e ottenuto 151,6 token/s con 36 secondi di attesa. Basalt ha raggiunto 177,4 token/s con altri pesi NVFP4 e DFlash 2.
-- [tandem.cpp v0.7.0](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta 266 token/s contro 111 di Strata v0.2.30 con RTX 5070 Ti e 16 GB di RAM, i5-12400F, Unsloth UD-Q4_K_XL e predizione di più token (MTP). Nella prova separata con 16k token in ingresso, Strata ha risposto prima (4–7 secondi contro 11,6). Sono misure degli autori del fork. Non ho trovato una prova equivalente con 262k token effettivi nei 7,7 GiB che Docker vede su questo PC.
+### Perché il risultato di Tandem su GitHub è diverso
 
-### Come regolare il servizio
+I [266 tok/s degli autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riguardano Tandem v0.7.0 con i5-12400F, 16 GB di RAM, 5070 Ti da 16 GB, pesi Unsloth UD-Q4_K_XL, testa MTP separata e generazione greedy. La [guida](https://github.com/ewhacc/tandem.cpp/blob/main/docs/tuning.md) indica un contesto predefinito da 16.384 token. Gli 11,6 s di attesa su un prompt da 16k sono una misura distinta. Su questa macchina il server vede 7,7 GiB di RAM e i Q2_K verificati, senza MTP. Non abbiamo scaricato altri pesi.
 
-- Il GGUF include una tabella di embedding PLE di circa 10,73 GiB. `mmap` e `--lazy-mode on` permettono di leggerla su richiesta. Restano circa 15,2 GiB di pesi, più cache e buffer. [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/849378c8db0d4537b7c6731738147378729d8920/config.json) ha dieci strati di attenzione con due teste KV da 256 elementi. A 262.144 token la sola cache K+V in `q8_0` richiede circa 2,66 GiB, prima dell'indice QSA, dello stato ricorrente e dei buffer.
-- [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/README.md) ripartisce i pesi con `--fit on`, cercando di lasciare 1.024 MiB di VRAM liberi. `--cache-ram 0` disattiva la cache aggiuntiva dei prompt. La [cache dinamica MoE](https://llama.app/docs/moe-cache) può aumentare le letture da SSD quando gli esperti superano la RAM della VM. Per questo resta disattivata.
-- Se il servizio esaurisce la memoria, chiudi le applicazioni che impegnano la GPU, controlla `nvidia-smi` e `docker stats --no-stream`. Prova prima `--ubatch-size 64`. Se serve, prova `--ctx-size 131072`. Modifica un valore per volta in [compose.yaml](compose.yaml), applica con `docker compose up -d` e ripeti la stessa richiesta. Ridurre il contesto dimezza la parte lineare della cache, senza cambiare la dimensione dei pesi.
+Con la cache automatica di Tandem la prima chat ha generato 3,6 tok/s a 262k e 2,8 tok/s nella prova di controllo a 16k. In un'altra prova il server non riusciva a sistemare tutti gli esperti tra GPU e RAM. La ripartizione fissa degli esperti di 17 strati sulla CPU ha ridotto le letture e migliorato i risultati. I dettagli sono nei rispettivi branch. Il divario con il test degli autori non è attribuibile con precisione ai singoli fattori.
 
-### Quali motori valutare per una singola GPU
-
-L'ordine tiene conto di tracciabilità dei file, facilità di avvio in Docker e memoria disponibile. I risultati di velocità sopra dipendono anche da quantizzazione, prompt e metodo di generazione.
-
-| Priorità | Motore | Vantaggio e limite su questo PC |
-|---|---|---|
-| 1 | [llama.cpp CUDA](https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md) | Un'immagine del progetto e GGUF dello stesso team. Si può provare la [cache automatica degli esperti](https://llama.app/docs/moe-cache) (`--moe-cache-fit`) con gli stessi file e misurare anche il tempo al primo token. |
-| 2 | [tandem.cpp](https://github.com/ewhacc/tandem.cpp) | Il fork riusa gli esperti frequenti sulla GPU e può leggere il prompt strato per strato per ridurre gli accessi a SSD. È il candidato più vicino per hardware. Richiede verifica della build e della [memoria bloccata in WSL](https://docs.nvidia.com/cuda/wsl-user-guide/index.html#known-limitations-for-linux-cuda-applications). |
-| 3 | [Strata](https://github.com/Niko1221/Strata/blob/main/docs/DOCKER.md) | Immagine Docker, prefetch degli esperti e possibilità di spostare parte della cache KV in RAM. La preparazione dei file può scaricare componenti aggiuntivi. Verificare anche quelli. |
-| 4 | [ExLlamaV3 con TabbyAPI](https://github.com/theroyallab/tabbyAPI#docker) | Il [profilo Mia da 2,5 bit](https://github.com/MiaAI-Lab/Qwen4-35B-NVIDIA-GPUs-one-click-install#what-the-launcher-picks-for-your-gpu) stima 295k solo testo con cache a 4 bit. Servono pesi EXL3 e una prova effettiva di qualità e memoria a 262k. |
-| 5 | [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/models/qwen4-35b-a3b.md) | Profilo STQ da 3 bit per schede da 16 GB a 262.144 token. I risultati NVFP4 sopra riguardano un altro profilo. Richiede pesi dedicati e la verifica dei componenti per la generazione speculativa. |
-
-[Ollama](https://ollama.com/library/qwen4) offre meno controllo sulla ripartizione degli esperti. I profili pubblicati per [SGLang](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) e [vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B) richiedono più memoria. La [ricetta DGX Spark di Mia](https://github.com/MiaAI-Lab/Qwen4-35B-FP8-DGX-Spark) presuppone 128 GB di memoria unificata.
-
-## Provenienza e limiti di sicurezza
+## Sicurezza e provenienza
 
 | Componente | Riferimento fissato |
 |---|---|
 | Pesi originali, Apache 2.0 | [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/849378c8db0d4537b7c6731738147378729d8920), dichiarati in [`.src_sha`](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/blob/06c1bf24df22f0045948928730f4ac8169a81f30/.src_sha) |
 | Conversione diretta | [ggml-org/Qwen4-35B-A3B-GGUF](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30), solo i tre Q2_K. [Log della conversione](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/raw/06c1bf24df22f0045948928730f4ac8169a81f30/convert.log) |
-| Server | [llama.cpp b13559](https://github.com/ggml-org/llama.cpp/tree/6a72ead8115d17ffe8d37bd32d49cd1135548f96), immagine ufficiale GHCR CUDA 12.8.1 fissata per digest, [compilazione GitHub Actions](https://github.com/ggml-org/llama.cpp/actions/runs/50727010268) |
+| [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/commit/174521b49471823fecfab06965fc6752ff6226dc) | Commit firmato, revisione dell'immagine corrispondente. Immagine Docker Hub fissata per digest in Compose. Il [workflow](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/.github/workflows/docker-image.yml) disabilita attestazioni di provenienza e inventario SBOM. La corrispondenza dell'etichetta non prova da sola l'origine dei binari. |
+
+L'indice Docker è `sha256:213bb8af9e7114158fd7649f09de7248e9bb86e9d585ee5685bace4f691e43bb`. Il manifest `linux/amd64` è `sha256:554d2f1ba9f5e4897156bc179d26f9db63c65da0e1023b2aff94bf0e74341722`.
 
 Q2_K quantizza a 2 bit alcuni tensori degli esperti e ne conserva altri a precisione superiore. Può perdere accuratezza rispetto a Q4_K_M. Per la [calibrazione](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF#notes) ggml-org ha usato la [matrice di pcuenq](https://huggingface.co/pcuenq/qwen4-imatrix). Quella matrice non serve a runtime. Gli SHA-256 verificano la corrispondenza con i file pubblicati. Non certificano i dati di addestramento o l'intero processo di conversione.
 
-Il container legge il volume in sola lettura e gira senza privilegi di root. `--offline` evita download automatici del server. La rete Docker mantiene la possibilità di uscire verso Internet. L'ascolto su `0.0.0.0` è interno al container. [La porta pubblicata da Docker](https://docs.docker.com/engine/network/port-publishing/) è limitata a `127.0.0.1`. Usa una versione recente di Docker Engine (28 o superiore). Non esporre questa API HTTP in LAN.
+La porta pubblicata è riservata a 127.0.0.1. Il container usa UID 1000, senza capability aggiuntive, con root, secret e pesi in sola lettura. `/tmp` è temporaneo. [Magnitude](https://docs.magnitude.dev/installation/docker) usa il volume scrivibile `magnitude-q2k-data` per stato, cache e log propri. Il driver di log Docker è disabilitato perché la CLI può stampare una chiave generata se la configurazione manca. Il DNS locale e la disattivazione del masquerading sul bridge riducono la connettività in uscita. Non forniscono l'isolamento di un firewall. Nessun download automatico di aggiornamenti o modelli è richiesto dalla configurazione.
 
-Per un aggiornamento, confronta `docker manifest inspect $image` e la build pubblicata con il nuovo digest. Per i GGUF, controlla la [lista dei file e gli hash LFS](https://huggingface.co/api/models/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30). Aggiorna insieme revisione, nomi, hash e documentazione. Conserva il volume precedente fino alla prova della nuova versione.
+Prima di aggiornare controlla tag, commit, indice Docker, piattaforma, [hash LFS](https://huggingface.co/api/models/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30), nomi e revisione. L'ID locale di Magnitude [dipende da campioni dei file](https://github.com/magnitudedev/magnitude/blob/174521b49471823fecfab06965fc6752ff6226dc/inference/service/models/src/gguf.rs#L567-L590). Verifica sempre anche i tre SHA-256 integrali.

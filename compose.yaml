@@ -1,48 +1,44 @@
 services:
   llm:
-    # llama.cpp b13559, CUDA 12.8.1. Il digest fissa l'immagine.
-    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13559@sha256:8ea427ae20c168110d9c6cbbcb0bc9f0d4578ca9223d402906aa1910103e69e5
+    image: magnitudedev/magnitude:0.3.47@sha256:213bb8af9e7114158fd7649f09de7248e9bb86e9d585ee5685bace4f691e43bb
+    platform: linux/amd64
     gpus: all
-    stop_grace_period: 90s
-    ports:
-      - "127.0.0.1:8080:8080"
-    volumes:
-      - weights:/models:ro
-    secrets:
-      - api_key
     user: "1000:1000"
     read_only: true
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
-    environment:
-      HOME: /tmp
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    stop_grace_period: 90s
+    ports:
+      - "127.0.0.1:8080:10100"
+    dns: ["127.0.0.1"]
+    environment:
+      # Cerca i GGUF esistenti senza copiarli.
+      LLAMA_CACHE: /models
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    volumes:
+      - weights:/models:ro
+      - state:/data
+    secrets:
+      - source: magnitude_config
+        target: /data/.magnitude/config.json
+    logging:
+      driver: "none"
 
-    # llama-server rileva le altre due parti. Solo la porta Windows è su loopback.
-    command: >-
-      --model /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
-      --alias qwen4
-      --host 0.0.0.0 --port 8080
-      --api-key-file /run/secrets/api_key
-      --offline --cors-origins localhost --no-ui --no-slots
-      --parallel 1 --ctx-size 262144
-      --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
-      --load-mode mmap --lazy-mode on
-      --fit on --fit-target 1024
-      --cache-ram 0 --ctx-checkpoints 2
-      --batch-size 512 --ubatch-size 128
-      --threads 6
-      --jinja --reasoning auto --reasoning-format deepseek
-      --reasoning-effort low --reasoning-budget 2048 --n-predict 8192
-      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   weights:
     name: qwen4-models
     external: true
+  state:
+    name: magnitude-q2k-data
+    external: true
 
 secrets:
-  api_key:
-    file: ./api-key.txt
+  magnitude_config:
+    file: ./.env.magnitude.json
