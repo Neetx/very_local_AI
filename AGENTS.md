@@ -25,6 +25,7 @@
 - Conta i token effettivi con `usage.prompt_tokens`, controlla i token ricevuti dal modello e la cache. Usa un registro sintetico. Riserva spazio di uscita nella finestra. Per queste misure il limite di uscita è 144 token incluso il ragionamento, con `low` e 48 token per il ragionamento.
 - Distingui primo frammento di ragionamento o testo, primo testo visibile e tempi interni del motore. Controlla GPU, memoria di Windows, uso dello swap e `memory.events` del container. Non ripetere il tentativo che ha bloccato WSL senza proteggere il resto della VM.
 - Confronta `magnitude memory show` con `docker compose exec -T llm cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/memory.events`. Il budget dell'applicazione è diverso dal limite dell'intero container. Se il backend smette di rispondere controlla `wsl -d docker-desktop --exec cat /proc/pressure/memory`. Evita di aumentare l'input mentre la VM è in stallo. Ferma il solo servizio se necessario.
+- Su `prova/magnitude-q2k-3g` con WSL predefinito il test da 131.072 token ha funzionato, quello da 262.000 ha esaurito la memoria. Per la finestra piena consulta prima `git show prova/magnitude-q2k-wsl10:README.md`. L'aumento di memoria di WSL era temporaneo e autorizzato per quella sola prova. Non impostare 8,5 GiB di RAM per il container sulla VM da 7,71 GiB.
 
 ## Verifiche prima della consegna
 

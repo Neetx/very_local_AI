@@ -28,6 +28,21 @@ Il contatore locale ha poi verificato **262.000 token di input**. Il flusso si �
 
 **Uso pratico.** Una richiesta riuscita a 128k non garantisce stabilità per sessioni lunghe. Tieni il contesto più corto possibile e compatta la cronologia prima di avvicinarti a questa soglia. Usa i profili standard per il lavoro reale. A 262.000 token restano solo 144 token per tutta l'uscita. I tentativi con budget diversi sono conservati nei branch `prova/magnitude-q2k-contesto`, `prova/magnitude-q2k-limiti` e `prova/magnitude-q2k-swap`.
 
+### Confronto con 10 GiB temporanei per WSL
+
+Per il confronto sullo stesso PC vedi `git show prova/magnitude-q2k-wsl10:README.md` (commit `e3bd675`). Con il limite temporaneo della VM e 8,5 GiB di RAM più 1,5 GiB di swap per Docker, Magnitude ha completato entrambe le taglie. I budget interni, il modello e le richieste sono rimasti gli stessi.
+
+| Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 131.072 | 144 | 2.234,7 | 14,24 | 58,96 s | 62,87 s | 68,98 s | 3/3 |
+| 262.000 | 144 | 1.541,4 | 9,49 | 170,62 s | 178,77 s | 185,70 s | 3/3 |
+
+Con 262.000 token di input e 144 di output il server ha usato tutta la finestra, senza riutilizzare il prompt. Il TTFT è salito a 2,89 volte quello a 128k e la velocità di generazione è scesa del 33%. La prima riga è risultata corretta in entrambe le prove. Durante quella più lunga Windows è sceso a 246 MiB liberi in un campione. Queste sono misure singole. Per lavorare con un IDE aperto è prudente tenersi sotto 128k e compattare il contesto man mano. A fine prova abbiamo ripristinato il limite originale di WSL e il servizio di questo branch.
+
+### Verifica dopo il ripristino
+
+Docker ha confermato il ritorno a circa 7,71 GiB nella VM. Servizio sano sul solo indirizzo di loopback, ID e finestra confermati, chat anonima HTTP 401 e autenticata HTTP 200. La chat con caricamento ha usato 87 token in ingresso e 231 in uscita, con lettura a 23,6 tok/s, generazione a 37,0 tok/s e 62,73 s complessivi. Risposta corretta. Ripetendo il test di coding, la correzione ha usato 351 token di input, di cui 311 in cache, e 418 di output. Lettura dei 40 nuovi token a 58,7 tok/s e generazione a 30,8 tok/s in 14,31 s complessivi. Il blocco proposto usava il valore predefinito di `next` e includeva test per zero e assenza di pari. Nessun codice generato è stato eseguito.
+
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
@@ -256,8 +271,8 @@ try {
 } finally { $client.Dispose() }
 if ($linea -ne 'data: [DONE]' -or !$uso -or !$tempi) { throw 'Misura incompleta' }
 "TTFT $primo ms, testo $visibile ms, totale $($cronometro.ElapsedMilliseconds) ms, fine $fine"
-$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details
-$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms
+$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details | Format-List
+$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms | Format-List
 ($risposta.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
 ```
 
