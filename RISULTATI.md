@@ -2,9 +2,22 @@
 
 ## Coding in cinque turni a 262.144 token
 
-Alla prima sessione con un prefisso nuovo **Basalt ha impiegato 180,445 s** e llama.cpp 1.181,467 s inclusa la preparazione del file. Dopo la ricreazione del container, **llama.cpp ha impiegato 26,763 s** incluso il ripristino di 260.768 token. Il profilo Basalt provato conserva la cache in memoria e riparte da zero dopo la ricreazione. A servizio attivo, i soli turni dal secondo al quinto hanno richiesto 19,344 s su llama.cpp e 47,267 s su Basalt, con risposte di lunghezza diversa.
+**Con il prefisso già su disco llama.cpp ha impiegato 26,763 s e Basalt 58,240 s.** Sulla prima richiesta entrambi hanno usato 260.768 token di cache su 260.800. La quinta ha raggiunto 262.000 token di ingresso e 144 di uscita. Le durate includono il ripristino dello stato e le risposte del modello. L’avvio del servizio è separato.
 
-Il [confronto della cache](CACHE.md) riporta tempi, token al secondo, esiti e comandi di riproduzione sui branch `prova/llama-cpp-cache-262k` e `prova/basalt-confronto-262k`. La quinta richiesta di ciascuna sequenza ha usato 262.000 token di ingresso e 144 di uscita. I tempi escludono l’avvio del servizio.
+| Prova | llama.cpp Q2_K | Basalt NVFP4 |
+|---|---:|---:|
+| Preparazione iniziale del prefisso, salvataggio incluso | 19 min 19 s | circa 2 min 6 s |
+| Cache su disco | 3,50 GiB | 1,77 GiB |
+| Primo token dopo il riavvio a modello pronto | 5,503 s | 4,689 s |
+| Primo frammento di chiamata allo strumento | 6,823 s | 9,021 s |
+| Generazione ultimo turno | 41,59 tok/s | 21,30 tok/s |
+| Cinque turni dopo ricreazione, ticket originale | 26,763 s | 58,240 s |
+| Cinque turni con ripristino, ticket modificato | 28,102 s | 65,079 s |
+| Cinque turni con stato già attivo, ticket originale | 22,958 s | 46,496 s |
+
+La preparazione iniziale è molto più breve su Basalt. Se il prefisso resta stabile, llama.cpp termina prima i cinque turni. Le risposte del ciclo principale contano rispettivamente 566 e 694 token. Il controllo finale sui tre risultati e il recupero dei codici sono riusciti per entrambi nel ciclo principale. La correzione Basalt ha raggiunto il limite del turno e non è stata convalidata. Le prove sono sintetiche e non misurano il completamento autonomo di una modifica su un progetto reale.
+
+Il [confronto della cache](CACHE.md) documenta i branch `prova/llama-cpp-cache-262k` e `prova/basalt-cache-262k`, i tempi da client e le metriche da disco. Il [confronto precedente](CACHE.md#confronto-storico-con-basalt-senza-persistenza) usava `prova/basalt-confronto-262k` senza persistenza. In quel caso Basalt richiedeva 180,445 s per ripartire dopo la ricreazione.
 
 ## Richieste singole e coding in due turni
 
