@@ -1,6 +1,6 @@
 # Qwen4 sulla RTX 5070 Ti
 
-Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
+Un servizio Docker per chat e coding agent testuali con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
 | Impostazione del client OpenAI | Valore |
 |---|---|
@@ -13,9 +13,23 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 ## Un branch per ogni prova
 
-`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`.
+`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`. Questo branch, `prova/llama-cpp-q2k-profili`, aggiunge gli stessi profili di `prova/tandem-q2k` per il confronto.
 
 Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+
+## Profili per chat e coding agent
+
+| Richiesta | `reasoning_effort` | `reasoning_budget_tokens` | `max_tokens` | Input massimo con l'intera risposta riservata |
+|---|---|---:|---:|---:|
+| [Chat](chat.json), predefinita | `low` | 2.048 | 8.192 | 253.952 |
+| [Coding agent](coding-agent.json) | `high` | 8.192 | 32.768 | 229.376 |
+
+Incolla i tre campi della riga scelta nel corpo JSON di **ogni** POST. Il server usa la riga chat se il client omette i campi. Per un agente che usa un SDK OpenAI con `extra_body` passa `reasoning_budget_tokens` in quel dizionario. Se il client scarta l'estensione, resta il budget di 2.048 anche inviando `high`. Evita `medium` con il template di questo modello.
+
+- [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B#thinking-control) può rispondere direttamente ai compiti semplici. `low` privilegia la rapidità, `high` lascia più spazio per valutare codice e risultati degli strumenti. I due profili usano i parametri di campionamento suggeriti da Qwen per il ragionamento.
+- Il [budget di ragionamento](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/common/reasoning-budget.cpp) si applica a ciascun blocco. Il [limite totale](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/server-context.cpp) include ragionamento, testo finale e richieste di strumenti. Sono valori per singola risposta, modificabili dal client. Non costituiscono quote rigide di sessione.
+- Conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Per il coding tieni l'input formattato sotto 220.000 token e comprimi la cronologia prima del turno successivo. Usa lo streaming per risposte lunghe. Con `finish_reason: length` controlla che il testo sia completo e scarta eventuali chiamate a funzione troncate.
+- `--reasoning-format deepseek` separa `reasoning_content` dal testo finale. Mostra solo `content` e gestisci `tool_calls` nel client. Il server non esegue azioni sul PC.
 
 ## 1. Prima installazione
 
@@ -29,12 +43,12 @@ Salva il lavoro e scegli **Start → icona di alimentazione → Aggiorna e riavv
 
 Installa [Docker Desktop per Windows x86_64](https://docs.docker.com/desktop/setup/install/windows-install/) per il tuo utente, scegli WSL 2 e avvia Docker Desktop in modalità container Linux. Riapri PowerShell. Per [usare la GPU nel container](https://docs.docker.com/desktop/features/gpu/) basta il driver NVIDIA per Windows e il backend WSL 2. Docker gestisce la propria distribuzione Linux.
 
-Genera la chiave **una sola volta**, se `api-key.txt` manca. Questo comando sovrascrive una chiave esistente.
+Genera la chiave **una sola volta**, se `api-key.txt` manca. Il comando scrive solo se il file è assente.
 
 ```powershell
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-[Convert]::ToBase64String($bytes) | Set-Content -Encoding ascii -NoNewline api-key.txt
+New-Item -Path .\api-key.txt -ItemType File -Value ([Convert]::ToBase64String($bytes)) | Out-Null
 ```
 
 Il file è in chiaro e ignorato da Git. Tienilo privato. Se lo sostituisci, aggiorna i client e ricrea il container con `docker compose up -d --force-recreate`.
@@ -84,10 +98,9 @@ Procedi solo se compaiono **tre righe con `OK`** e `$LASTEXITCODE` vale `0`. Se 
 ```powershell
 docker compose up -d
 docker compose ps
-docker compose logs -f llm
 ```
 
-`Ctrl+C` interrompe la lettura dei log. Cerca il dispositivo CUDA, quanti strati sono sulla GPU e il contesto dello slot. L'immagine include il controllo `/health`. Al primo caricamento può rispondere `503` finché il modello non è pronto.
+L'avvio sostituisce il servizio della prova precedente. Attendi lo stato `healthy`. Durante il caricamento `/health` può rispondere con HTTP 503. Usa PowerShell 7 per le richieste seguenti.
 
 ```powershell
 $api = 'http://127.0.0.1:8080'
@@ -95,36 +108,41 @@ $headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\api-key.txt).Trim(
 Invoke-RestMethod "$api/health"
 (Invoke-RestMethod "$api/v1/models" -Headers $headers).data.id
 (Invoke-RestMethod "$api/props" -Headers $headers).default_generation_settings.n_ctx
+curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" --data-binary "@chat.json" "$api/v1/chat/completions"
 ```
 
-Attendi `status = ok`, poi verifica che il modello sia `qwen4` e lo slot abbia `262144` token. La salute del servizio è pubblica. La chat senza chiave deve invece restituire `401`.
+Attendi `ok`, `qwen4`, `262144` e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
 
 ```powershell
-curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" -d "{}" "$api/v1/chat/completions"
+$chat = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\chat.json
+$chat.choices[0].message.content
+$chat.usage
+$chat.timings
 ```
 
-Prova la chat con la chiave nella stessa finestra.
+La risposta attesa è **11:30**. Prova il coding agent nella stessa finestra. Lo strumento `read_file` è solo una dichiarazione nel JSON. Il modello deve richiedere `src/example.py` e il client decide se soddisfare la richiesta.
 
 ```powershell
-$body = @'
-{
-  "model": "qwen4",
-  "messages": [{"role":"user","content":"Spiega in italiano, in tre frasi brevi, a cosa serve una GPU. Usa un esempio pratico."}],
-  "reasoning_effort": "none",
-  "temperature": 0,
-  "max_tokens": 256,
-  "stream": false
-}
-'@
-$reply = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
-$reply.choices[0].message.content
-$reply.usage
-$reply.timings
+$agent = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\coding-agent.json
+$agent.choices[0].finish_reason
+$agent.choices[0].message.tool_calls.function
 ```
 
-`reasoning_effort: "none"` disattiva il ragionamento in questa richiesta di prova. `temperature: 0` rende il confronto tra risposte più ripetibile. Il server conserva le sue impostazioni per le altre richieste. Se il client nasconde i tempi, leggi `prompt eval time` ed `eval time` in `docker compose logs --tail 60 llm`.
+Con l'esito `tool_calls` controlla che ci sia una sola richiesta `read_file` per `src/example.py`. Per provare il secondo turno usa un sorgente fittizio. I comandi inviano una stringa in memoria, senza leggere il file richiesto né eseguire il codice di risposta.
 
-Per arrestare e riavviare mantenendo i pesi nel volume esterno usa `docker compose down` e poi `docker compose up -d`.
+```powershell
+$question = Get-Content -Raw .\coding-agent.json | ConvertFrom-Json
+$message = $agent.choices[0].message
+$code = "def first_even(values):`n    return next((v for v in values if v % 2 == 0), None) or -1"
+$question.messages += @($message, @{role='tool'; tool_call_id=$message.tool_calls[0].id; content=$code})
+$body = $question | ConvertTo-Json -Depth 20 -Compress
+$fix = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+$fix.choices[0].message.content
+```
+
+Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve conservare il primo pari e restituire `-1` quando manca. Verifica gli assert proposti prima di usare la modifica.
+
+Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker compose up -d`.
 
 ## Prestazioni e memoria
 
@@ -132,7 +150,23 @@ Il PC esaminato il 21 dicembre 2026 monta un Ryzen 5 3600 (6 core, 12 thread), 2
 
 Sul PC di riferimento sono installati WSL 3.0.5, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1. La versione del pacchetto WSL è distinta dalla modalità WSL 2.
 
-### Risultato sul PC di riferimento
+### Profili chat e coding agent del 21 dicembre 2026
+
+Le richieste usano i file JSON del branch e il sorgente fittizio del passo 3. La chat è la prima richiesta dopo l'avvio. Ogni riga è una singola risposta con campionamento, senza seed fissato. I risultati possono variare. La velocità di lettura riguarda solo l'input nuovo, quella di generazione include il ragionamento. Il tempo è misurato dal client.
+
+| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+|---|---:|---:|---:|---:|---:|
+| Chat | 87 (0) | 162 | 6,4 | 28,5 | 19,34 s |
+| Richiesta di `read_file` | 262 (0) | 48 | 83,5 | 39,0 | 4,47 s |
+| Risposta col sorgente simulato | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s |
+
+Con llama.cpp `b13559-6a72ead81` e Q2_K la chat ha indicato le 11:30. L'agente ha chiesto il file corretto, proposto un ciclo che restituisce anche zero e fornito due assert validi. Ha aggiunto testo alla risposta benché fosse richiesto solo il codice. Il controllo è stato manuale, senza esecuzione. Il server ha separato il ragionamento dal testo finale. Verificati uno slot CUDA da 262.144 token, `/health`, `/v1/models` e HTTP 401 senza chiave.
+
+Con un budget di prova ridotto a 32 token, il ragionamento ricontato con `/tokenize` è stato di 32 token e il risultato aritmetico era errato. Con i valori predefiniti la stessa domanda ha ricevuto il risultato corretto. Con `max_tokens: 8` il server ha restituito otto token, `finish_reason: length` e testo finale vuoto. Una richiesta in streaming si è chiusa con `[DONE]`. La prova verifica il meccanismo dei limiti senza generare 32.768 token. `/props` riporta `n_predict: -1` nei parametri generici del task. Controlla gli argomenti effettivi con `docker compose config` e i dati di utilizzo della risposta.
+
+Il servizio usa `stop_grace_period: 90s` perché, dopo la compilazione di Tandem, il container precedente ha impiegato più di dieci secondi a fermarsi. Il volume esterno e la chiave sono rimasti intatti.
+
+### Misure iniziali su `prova/llama-cpp-q2k` prima dei profili
 
 Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno slot da 262.144 token e nessun modello ausiliario. Verificati `/health`, elenco modelli, chat, streaming fino a `[DONE]` e rifiuto HTTP 401 della stessa POST senza chiave. Dopo le prove Docker indicava 4,58 GiB su 7,71 GiB per il container. Sulla scheda erano occupati 15.010 MiB totali, incluso il desktop, con 988 MiB liberi.
 
@@ -140,7 +174,7 @@ Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno 
 |---|---:|---:|---:|---:|---:|
 | Prima richiesta dopo l'avvio | 36 (0) | 256 | 5,7 tok/s | 31,4 tok/s | 14,51 s |
 | Tre frasi, [parametri Qwen per risposte dirette](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices) | 45 (13) | 69 | 43,8 tok/s | 36,3 tok/s | 2,63 s |
-| Stesso testo, `temperature: 0` come nell'esempio | 45 (41) | 79 | 11,5 tok/s | 43,3 tok/s | 2,16 s |
+| Stesso testo, `temperature: 0` | 45 (41) | 79 | 11,5 tok/s | 43,3 tok/s | 2,16 s |
 
 Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
 

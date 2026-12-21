@@ -3,6 +3,7 @@ services:
     # llama.cpp b13559, CUDA 12.8.1. Il digest fissa l'immagine.
     image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13559@sha256:8ea427ae20c168110d9c6cbbcb0bc9f0d4578ca9223d402906aa1910103e69e5
     gpus: all
+    stop_grace_period: 90s
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -33,6 +34,9 @@ services:
       --cache-ram 0 --ctx-checkpoints 2
       --batch-size 512 --ubatch-size 128
       --threads 6
+      --jinja --reasoning auto --reasoning-format deepseek
+      --reasoning-effort low --reasoning-budget 2048 --n-predict 8192
+      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
 
 volumes:
   weights:
