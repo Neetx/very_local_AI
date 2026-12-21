@@ -1,0 +1,6 @@
+/models/
+*.gguf
+/.env
+/.env.*
+/api-key.txt
+*.log
