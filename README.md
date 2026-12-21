@@ -4,7 +4,9 @@ Branch `prova/tandem-udq4-mtp-262k`. La prova usa Windows, Docker Desktop, WSL 2
 
 ## Cosa misuriamo
 
-Da verificare su questa macchina. La sola configurazione non prova il caricamento o la lettura del prompt.
+**Caricamento riuscito, generazione interrotta per memoria esaurita** il 21 dicembre 2026. Driver 610.88 e WSL standard da 7,71 GiB. La prova impone 6,5 GiB di RAM e fino a 1 GiB di swap al container. Il piano ha rilevato 6 core, 15,9 GiB di VRAM e 6,5 GiB di RAM. Ha selezionato `-ngl 99`, `-cmoe --moe-cache-mib auto`, `--spec-type draft-mtp`, campionamento probabilistico delle proposte, al massimo 3 draft, `-bs`, embedding su CUDA0 e `LLAMA_MTP_DRAFT_VOCAB=100000`. La politica automatica riduce di uno il numero di draft se la cache GPU contiene meno della metà degli esperti.
+
+SHA-256 integrali verificati. `/health` 200 e `/props` confermano un solo slot da 262.144 e l'alias `qwen4`. Il template e il tokenizzatore locali hanno contato 262.000 token. La POST senza chiave ha restituito HTTP 401. Durante quella autenticata il container è terminato con `OOMKilled=true` e codice 137 dopo circa 8 secondi. Nessun dato di utilizzo finale. Non è possibile attribuire una velocità o un TTFT a questa esecuzione.
 
 ## Confronto con il repository Tandem
 
