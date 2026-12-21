@@ -1,6 +1,10 @@
 {
   "autoDownloadUpdates": false,
   "modelIdleTimeoutMinutes": 3,
+  "memoryLimits": {
+    "host": { "maxBytes": 5905580032 },
+    "vram": { "maxBytes": 15032385536 }
+  },
   "network": {
     "apiKey": ""
   },

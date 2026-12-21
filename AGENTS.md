@@ -8,7 +8,7 @@
 
 ## Contratto della prova Magnitude
 
-- Il solo branch `prova/magnitude-q2k` è autorizzato a usare [Magnitude](https://github.com/magnitudedev/magnitude) 0.3.47, `http://127.0.0.1:8080/inference/v1` e `local:qwen4-35b-a3b-q2_k:3bce9f711bbd`. Il modello è Qwen4-35B-A3B Q2_K di ggml-org come su `main`. Evita alias impliciti. Su tutti gli altri branch conserva il contratto di ciascun motore.
+- Il branch di prova `prova/magnitude-q2k` con le sue varianti di misura è autorizzato a usare [Magnitude](https://github.com/magnitudedev/magnitude) 0.3.47, `http://127.0.0.1:8080/inference/v1` e `local:qwen4-35b-a3b-q2_k:3bce9f711bbd`. Il modello è Qwen4-35B-A3B Q2_K di ggml-org come su `main`. Evita alias impliciti. Su tutti gli altri branch conserva il contratto di ciascun motore.
 - Un solo servizio Docker Compose `llm`, Linux su WSL 2 con GPU NVIDIA. Configura una finestra di 262.144 token e usa una sola richiesta di testo alla volta. Verifica la dimensione restituita dall'API. Non dichiarare una limitazione di concorrenza imposta dal server senza misurarla.
 - Mantieni [compose.yaml](compose.yaml) per il servizio e [magnitude.json](magnitude.json) per le impostazioni del motore. Documenta i comandi PowerShell e Docker nel [README](README.md). Nessun wrapper, proxy, installer o script di avvio aggiuntivo.
 - Invia esplicitamente `reasoning_effort`, `thinking_budget_tokens` e `max_completion_tokens` su Chat Completions. Per [chat](chat.json) usa `low`, 2.048 e 8.192. Per [coding](coding-agent.json) usa `high`, 8.192 e 32.768. I limiti sono per turno e comprendono il ragionamento. Non importare i nomi dei campi di llama.cpp.
@@ -19,6 +19,11 @@
 - `.env.magnitude.json` è un secret ignorato da Git. Non stamparlo, non sovrascriverlo durante una normale installazione e non riusare `api-key.txt`. La chiave permette anche l'accesso alla gestione. Non mostrare configurazioni private, log, dump, richieste, risposte integrali, `reasoning_content` o GGUF. Non versionare dati locali o credenziali.
 - Verifica che il placeholder `network.apiKey` in `magnitude.json` resti vuoto e `autoDownloadUpdates` sia falso. Per cambiare parametri conserva la chiave privata nella copia locale. Ricrea il container e controlla che l'ID del modello e il contesto selezionato siano quelli previsti.
 - Conserva `qwen4-models` e le copie in `models`. Mantieni `magnitude-q2k-data` separato. Non sovrascrivere o eliminare i volumi. La CLI richiede scrittura in `/data`. Controlla commit firmato, tag, digest dell'indice Docker Hub, manifest linux/amd64 e revisione dichiarata nell'immagine. Per i GGUF controlla origine Qwen, `.src_sha`, conversione di ggml-org, calibrazione e hash LFS dei tre file. Aggiorna insieme revisione, nomi, [SHA256SUMS](SHA256SUMS), ID in configurazione e richieste. Chiedi prima di adottare altri pesi, fork o motori sperimentali.
+
+## Prove con input lungo
+
+- Conta i token effettivi con `usage.prompt_tokens`, controlla i token ricevuti dal modello e la cache. Usa un registro sintetico. Riserva spazio di uscita nella finestra. Per queste misure il limite di uscita è 144 token incluso il ragionamento, con `low` e 48 token per il ragionamento.
+- Distingui primo frammento di ragionamento o testo, primo testo visibile e tempi interni del motore. Controlla GPU, memoria di Windows, uso dello swap e `memory.events` del container. Non ripetere il tentativo che ha bloccato WSL senza proteggere il resto della VM.
 
 ## Verifiche prima della consegna
 

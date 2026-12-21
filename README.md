@@ -9,9 +9,17 @@ Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/ma
 | Chiave API | Campo `network.apiKey` del file locale `.env.magnitude.json` |
 | Richieste | `GET /models` e `POST /chat/completions` sulla base URL indicata |
 
-**Solo questo branch** usa il percorso e l'ID nativi di Magnitude. Chi conosce la chiave dedicata può accedere anche all'[interfaccia di gestione](https://docs.magnitude.dev/api/network-access). Non riutilizzare `api-key.txt` e non esporre la porta in LAN.
+**La prova Magnitude** usa il percorso e l'ID nativi di Magnitude. Chi conosce la chiave dedicata può accedere anche all'[interfaccia di gestione](https://docs.magnitude.dev/api/network-access). Non riutilizzare `api-key.txt` e non esporre la porta in LAN.
 
 Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
+
+## Primo tentativo a contesto lungo
+
+**Configurazione sperimentale, da non usare per il servizio quotidiano.** Su `prova/magnitude-q2k-contesto` Magnitude 0.3.47 usa al massimo 5,5 GiB di RAM e 14 GiB di VRAM secondo `magnitude memory show`. La VM ha 7,71 GiB. Le misure più sotto si riferiscono a `prova/magnitude-q2k` senza questi limiti.
+
+Prima della prova il servizio del branch originale rispondeva su `/health` ma il processo di inferenza era terminato. Il contatore `oom_kill` del container riportava 1. Dopo aver verificato i pesi e ricreato il servizio con i limiti indicati, il controllo breve ha restituito i tre codici corretti. Su 1.088 token di input e 144 di output ha letto 153,7 tok/s e generato 32,2 tok/s. All'inizio della misura successiva `memory.swap.current` era già circa 1,83 GiB.
+
+Il contatore locale ha verificato **131.072 token di input**. Nessun primo token ricevuto prima dello stallo. La richiesta, `/health` e il comando di arresto del servizio non hanno risposto, e WSL ha segnalato `WSAETIMEDOUT`. La GPU era quasi inattiva. Questo tentativo non consente di riportare una velocità. Non ripetere a 262k con questa configurazione. Il branch successivo applica un limite anche al container.
 
 ## Un branch per ogni prova
 
@@ -153,7 +161,7 @@ $fix.choices[0].message.content
 Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve conservare il primo pari e restituire `-1` quando manca. Verifica gli assert proposti prima di usare la modifica.
 
 
-## Risultati sulla RTX 5070 Ti
+## Dati storici del branch `prova/magnitude-q2k` sulla RTX 5070 Ti
 
 Il 21 dicembre 2026 la macchina aveva un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe, RTX 5070 Ti 16 GB e driver 610.88. Windows 11 Pro con Docker Desktop 4.103.0 e WSL 2 lasciava alla VM 7,71 GiB di RAM. Magnitude ha identificato `qwen4exp`, Q2_K, CUDA e 262.144 token. L'analisi di Magnitude stimava 180 esperti su 256 nella cache GPU. La tabella riporta invece **misure delle risposte HTTP**.
 
