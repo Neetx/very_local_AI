@@ -1,12 +1,14 @@
 # Qwen4 su Tandem con Unsloth e MTP a 262.144 token
 
-Branch `prova/tandem-udq4-mtp-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
+Branch `prova/tandem-udq4-mtp-wsl10-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
 
 ## Cosa misuriamo
 
-**Caricamento riuscito, generazione interrotta per memoria esaurita** il 21 dicembre 2026. Driver 610.88 e WSL standard da 7,71 GiB. La prova impone 6,5 GiB di RAM e fino a 1 GiB di swap al container. Il piano ha rilevato 6 core, 15,9 GiB di VRAM e 6,5 GiB di RAM. Ha selezionato `-ngl 99`, `-cmoe --moe-cache-mib auto`, `--spec-type draft-mtp`, campionamento probabilistico delle proposte, al massimo 3 draft, `-bs`, embedding su CUDA0 e `LLAMA_MTP_DRAFT_VOCAB=100000`. La politica automatica riduce di uno il numero di draft se la cache GPU contiene meno della metà degli esperti.
+**Solo con l'aumento temporaneo autorizzato di WSL a 10 GiB.** La VM vede circa 9,71 GiB. Compose limita il container a 8,5 GiB di RAM e 1,5 GiB di swap. Non usare questa configurazione nella VM predefinita da 7,71 GiB.
 
-SHA-256 integrali verificati. `/health` 200 e `/props` confermano un solo slot da 262.144 e l'alias `qwen4`. Il template e il tokenizzatore locali hanno contato 262.000 token. La POST senza chiave ha restituito HTTP 401. Durante quella autenticata il container è terminato con `OOMKilled=true` e codice 137 dopo circa 8 secondi. Nessun dato di utilizzo finale. Non è possibile attribuire una velocità o un TTFT a questa esecuzione.
+Prima di modificare WSL controlla `docker ps`, `wsl --list --running` e l'eventuale file `%USERPROFILE%\.wslconfig`. La modifica vale per tutte le distribuzioni. Con il lavoro salvato e gli altri servizi fermi usa `docker desktop stop` e `wsl --shutdown`. Conserva le impostazioni preesistenti. Nella sezione `[wsl2]` imposta `memory=10GB` come da [documentazione Microsoft](https://learn.microsoft.com/it-it/windows/wsl/wsl-config). Esegui `docker desktop start` e `docker info --format '{{.MemTotal}}'`. A fine prova ferma il servizio, Docker Desktop e WSL, ripristina il valore originario o rimuovi solo il file temporaneo se prima era assente e non è cambiato. Riavvia Docker e controlla la memoria prima di caricare un altro motore.
+
+**Fallimento per memoria esaurita** il 21 dicembre 2026. SHA e piano verificati. Il piano confermava UD-Q4_K_XL, testa MTP Q8_0 separata, `--spec-type draft-mtp`, massimo 3 draft e `LLAMA_MOE_DRAFT_CUT=auto`. Caricamento completato, alias `qwen4`, `/health` e `/v1/models` 200, uno slot da 262.144, conteggio preventivo di 262.000 token e HTTP 401 senza credenziali. Il container è terminato con `OOMKilled=true`, codice 137 circa 10 secondi dopo l'inizio della richiesta autenticata. Senza risposta finale non possiamo misurare la velocità. Sul ramo `prova/tandem-udq4-mtp-wsl10-262k` il limite di RAM più basso interrompeva la stessa richiesta dopo circa 8 secondi.
 
 ## Confronto con il repository Tandem
 
@@ -25,7 +27,7 @@ Usiamo [v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) perch�
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/tandem-udq4-mtp-262k
+git switch prova/tandem-udq4-mtp-wsl10-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm

@@ -5,8 +5,9 @@ services:
     pull_policy: never
     platform: linux/amd64
     gpus: all
-    mem_limit: 6656m
-    memswap_limit: 7680m
+    # Solo per la prova temporanea con WSL a 10 GiB.
+    mem_limit: 8704m
+    memswap_limit: 10240m
     stop_grace_period: 90s
     ports:
       - "127.0.0.1:8080:8080"
