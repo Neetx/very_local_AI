@@ -16,6 +16,7 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 Prima di ogni esperimento crea un branch `prova/<motore>-<variante>`. Per esempio, se parti da questa prova per cambiare la cache, esegui `git switch -c prova/tandem-q2k-cache`. Tieni nello stesso branch configurazione, risultati e limiti. Chat e coding agent variano solo la richiesta HTTP e si verificano sullo stesso server.
 
 - `main` conserva la versione di riferimento e la ricerca sui cinque motori. La prima prova è in `prova/llama-cpp-q2k`.
+- `prova/llama-cpp-q2k-profili` conserva il confronto su llama.cpp con i due profili attivi. Per ripristinarlo usa `git switch prova/llama-cpp-q2k-profili` e `docker compose up -d`.
 - `prova/tandem-q2k` contiene la build e le misure di Tandem. Per riprenderla, usa `git switch prova/tandem-q2k`.
 - Il cambio di branch aggiorna i file su disco. Per ripristinare il servizio di riferimento salva le modifiche della prova e dai questi comandi. La chiave e il volume esterno restano al loro posto.
 
@@ -139,6 +140,20 @@ $agent.choices[0].finish_reason
 $agent.choices[0].message.tool_calls.function
 ```
 
+Con l'esito `tool_calls` controlla che ci sia una sola richiesta `read_file` per `src/example.py`. Per provare il secondo turno usa un sorgente fittizio. I comandi inviano una stringa in memoria, senza leggere il file richiesto né eseguire il codice di risposta.
+
+```powershell
+$question = Get-Content -Raw .\coding-agent.json | ConvertFrom-Json
+$message = $agent.choices[0].message
+$code = "def first_even(values):`n    return next((v for v in values if v % 2 == 0), None) or -1"
+$question.messages += @($message, @{role='tool'; tool_call_id=$message.tool_calls[0].id; content=$code})
+$body = $question | ConvertTo-Json -Depth 20 -Compress
+$fix = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+$fix.choices[0].message.content
+```
+
+Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve conservare il primo pari e restituire `-1` quando manca. Verifica gli assert proposti prima di usare la modifica.
+
 Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker compose up -d --no-build`.
 
 ## Configurazione e misure locali
@@ -153,9 +168,28 @@ $paramsT = [string[]]$cfg.services.llm.command
 docker run --rm --pull never --network none --gpus all --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
-### Risultati
+### Risultati del 21 dicembre 2026
 
-Il riferimento su `prova/llama-cpp-q2k` è llama.cpp `b13559-6a72ead81`. In tre risposte brevi con Q2_K ha generato da 31,4 a 43,3 tok/s. Le richieste differiscono per prompt, campionamento e riuso della cache. I [266 tok/s pubblicati dagli autori di Tandem](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riguardano altri pesi e la predizione di più token (MTP). Qui `--spec-type none` esclude modelli ausiliari.
+Il piano della build `b0-24fcb784` (v0.7.3) ha riconosciuto i tre GGUF come un unico MoE da 256 esperti e ha aggiunto `-ngl 99 -cmoe --moe-cache-mib auto`. Il modello si è caricato in 17,4 secondi. Il servizio usa `stop_grace_period: 90s` per permettere a Docker di terminare il server anche dopo una lunga inattività.
+
+Entrambi i motori usano Q2_K, 262.144 token di contesto, le stesse richieste e il sorgente del passo 4. La chat è la prima richiesta dopo l'avvio. Ogni riga è una risposta singola, senza seed fissato. I contenuti e la loro lunghezza variano. La lettura considera solo i token di input nuovi. La generazione include il ragionamento. I tempi sono misurati dal client.
+
+| Motore e richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+|---|---:|---:|---:|---:|---:|
+| Tandem · chat | 87 (0) | 151 | 7,1 | 3,6 | 53,96 s |
+| Tandem · richiesta di `read_file` | 262 (0) | 45 | 66,2 | 16,9 | 6,78 s |
+| Tandem · correzione | 347 (306) | 561 | 20,0 | 9,2 | 62,93 s |
+| llama.cpp b13559 · chat | 87 (0) | 162 | 6,4 | 28,5 | 19,34 s |
+| llama.cpp b13559 · richiesta di `read_file` | 262 (0) | 48 | 83,5 | 39,0 | 4,47 s |
+| llama.cpp b13559 · correzione | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s |
+
+Nel caricamento diagnostico senza rete e senza chiave si vedono 41/41 strati affidati a CUDA, 2.720 MiB di cache KV e altri 680 MiB per una seconda cache. Il microbatch automatico è di 4.096 token. La cache GPU degli esperti misura 6.846,94 MiB su 12.480 MiB. Restano 5.633 MiB di esperti fuori dalla GPU e il server usa il caricamento delle pagine su richiesta.
+
+Il riferimento con gli stessi profili è nel branch `prova/llama-cpp-q2k-profili`, commit `f46c5bb`. In questa prova Tandem ha prodotto molto più traffico di lettura di quanto consentirebbe un uso fluido. Durante la terza richiesta `docker stats` indicava già 152 GB di letture cumulative del container. Non sono necessariamente tutte letture fisiche da SSD. I [266 tok/s pubblicati dagli autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riguardano altri pesi e la predizione di più token (MTP). Qui `--spec-type none` esclude modelli ausiliari.
+
+I due motori hanno indicato le 11:30, chiesto `read_file` per il percorso previsto e proposto una correzione con due assert. Tandem ha proposto di distinguere l'assenza del valore con un oggetto sentinella. Il test copre una chiamata simulata e il turno successivo. Non esegue codice. Verificati lo slot CUDA, `/health`, `/v1/models`, HTTP 401 senza chiave e lo streaming fino a `[DONE]`.
+
+Con un budget di prova di 32 token, `/tokenize` ha ricontato 32 token di ragionamento. Il modello ha sbagliato un calcolo con questo budget ridotto e lo ha risolto con i valori normali. Con `max_tokens: 8` ha restituito otto token, `finish_reason: length` e testo finale vuoto. `/apply-template` ha confermato che il valore predefinito equivale a `low` e che `high` cambia il prompt. `/props` mostra `n_predict: -1` nei parametri generici del task. I valori per le richieste sono definiti nella riga di comando e nei due esempi JSON. Non sono stati generati 32.768 token in una singola risposta.
 
 Il contesto configurato e i token letti davvero vanno distinti. Una richiesta breve non consente di stimare il tempo al primo token o la qualità del recupero delle informazioni con 250.000 token di input.
 

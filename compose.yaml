@@ -5,6 +5,7 @@ services:
     image: local-ai/tandem-server:0.7.3-24fcb784-sm120
     pull_policy: never
     gpus: all
+    stop_grace_period: 90s
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
