@@ -4,7 +4,13 @@
 
 [Q2_K.md](Q2_K.md) confronta llama.cpp b13559 e Tandem 0.7.3 statico sui tre GGUF di ggml-org con SHA-256 identici. Cinque turni dopo ripristino in **26,763 s con llama.cpp e 58,223 s con Tandem**. Ultimo turno da 262.000 token di ingresso e 144 di uscita a 41,59 e 25,15 tok/s. Primo prefill da 260.768 token a 225,81 e 262,77 tok/s. Il caso Basalt NVFP4 qui sotto e le altre combinazioni di pesi misurano il profilo completo. La loro differenza non è attribuibile al solo motore.
 
-## Coding in cinque turni a 262.144 token
+## Basalt con la conversione ufficiale dei GGUF Q2_K
+
+Il [confronto dei tre profili](Q2_K.md#confronto-operativo-a-262k) include la prova distinta con Basalt 0.10.0, ramo `prova/basalt-q2k-conversione-262k`. Parte dagli stessi tre GGUF. Il pack da 29,03 GB ha 122 tensori con arrotondamenti e mantiene gli esperti quantizzati. Il controllo ufficiale ha convalidato 1.022 tensori, senza differenze rispetto alla conversione attesa. Il loader diretto su GGUF ha fallito prima dell’inferenza sul ramo `prova/basalt-q2k-262k`.
+
+Con il pack convertito dopo riavvio, Basalt ha completato cinque turni in **26,850 s**, con 783 token di uscita. llama.cpp ha impiegato **26,763 s** con 566 token. A caldo Basalt ha impiegato 19,085 s. Nell’ultimo turno dopo il riavvio ha generato 144 token a 49,90 tok/s. Il container ha usato circa 1 GiB di swap. Le configurazioni differiscono per precisione, risposte e formato KV. Il ciclo originario di Basalt NVFP4 è riportato sotto separatamente.
+
+## Confronto storico con Basalt NVFP4 in cinque turni a 262.144 token
 
 **Con il prefisso già su disco llama.cpp ha impiegato 26,763 s e Basalt 58,240 s.** Sulla prima richiesta entrambi hanno usato 260.768 token di cache su 260.800. La quinta ha raggiunto 262.000 token di ingresso e 144 di uscita. Le durate includono il ripristino dello stato e le risposte del modello. L’avvio del servizio è separato.
 

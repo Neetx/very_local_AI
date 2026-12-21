@@ -1,8 +1,10 @@
 # Qwen4 a 262.144 token con i pesi Q2_K di ggml-org
 
+Prove del 21 e 22 dicembre 2026, Windows 11 e Docker Desktop su WSL 2, Ryzen 5 3600, 16 GB DDR4 e RTX 5070 Ti da 16 GB. Le prove precedenti su llama.cpp e Basalt NVFP4 provengono dallo stesso PC.
+
 **Dopo il ripristino dello stesso prefisso, llama.cpp ha completato cinque turni in 26,763 s e Tandem in 58,223 s.** Sull’ultimo turno, a parità di lunghezza di ingresso e di uscita, llama.cpp ha generato 41,59 tok/s e Tandem 25,15 tok/s. Tandem ha impiegato meno tempo nella prima lettura del prefisso.
 
-[Confronto](#pesi-identici-e-stato-su-disco) · [Metodo](#metodo-a-pesi-invariati) · [Turni](#risultati-per-turno) · [I 266 tok/s pubblicati](#perché-il-readme-di-tandem-riporta-266-toks-con-16-gb)
+[Confronto](#pesi-identici-e-stato-su-disco) · [Metodo](#metodo-a-pesi-invariati) · [Turni](#risultati-per-turno) · [Basalt convertito](#basalt-da-q2k-con-conversione-parziale) · [Tabella dei tre profili](#confronto-operativo-a-262k) · [I 266 tok/s pubblicati](#perché-il-readme-di-tandem-riporta-266-toks-con-16-gb)
 
 ### Pesi identici e stato su disco
 
@@ -102,6 +104,99 @@ Cinque richieste in **39,242 s** con 663 token prodotti. Dal secondo al quinto t
 | Riepilogo | 262.000 | 261.449 | 551 | 144 | 70,96 | 26,64 | 7,880 | 9,715 | 13,251 | `length` |
 
 Per gli altri due cicli di llama.cpp vedi [i turni subito dopo il salvataggio](CACHE.md#llamacpp-subito-dopo-il-salvataggio) e [l’ultima frase modificata](CACHE.md#llamacpp-con-ultima-frase-modificata).
+
+## Basalt da Q2_K con conversione parziale
+
+Il ramo `prova/basalt-q2k-262k` verifica il rifiuto del formato GGUF da parte del binario 0.10.0. Il controllo preliminare `doctor` passa, ma il lettore del motore restituisce `bad magic`. La prova funzionante usa `prova/basalt-q2k-conversione-262k`, commit del progetto Basalt `a4cfc94f798402d9895a55a68fdd3fafcc6ec429`. Per ripeterla, su quel branch segui `CONVERSIONE.md`, il README e i passaggi Basalt di [CACHE.md](CACHE.md#preparare-il-prefisso-su-basalt).
+
+I GGUF di partenza sono identici a quelli degli altri due motori. Il [convertitore ufficiale](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/model_sections.py#L226-L251) richiede `--compat-bf16` per Qwen4. Il pack da 29.028.537.341 byte è più grande del 4,18% rispetto ai 27.864.673.920 byte di partenza. Controllati 1.022 tensori su 1.022, zero differenze rispetto alla conversione attesa, nessun confronto saltato. Dei 202 tensori trasformati, 80 cambiano tipo senza perdita e 122 hanno valori arrotondati. Fra questi ultimi ci sono 121 proiezioni Q8_0 verso BF16 e un tensore BF16 verso F16. Nessun tensore degli esperti risulta fra quelli arrotondati. La cache KV è `int8` di Basalt. I pesi ausiliari sono assenti. Il server ha indicato zero proposte di draft nel ciclo principale.
+
+| Prova Basalt convertito | Misura |
+|---|---:|
+| Conversione una tantum, esclusa verifica | 107,443 s |
+| Verifica del pack | 80 s |
+| Prima preparazione da 260.769 token | 109,845 s |
+| Lettura del motore durante la preparazione | 2.394,2 tok/s |
+| Primo campione a dimensione finale dopo la POST | 5,075 s |
+| Dimensione su disco della cache | 3.156.004.864 byte |
+| Avvio e controlli fino al servizio pronto per la ripresa | 32,977 s |
+| Ripristino del motore, già incluso nella prima POST | 1,114 s |
+| Primo token dal servizio pronto | 2,563 s |
+| Prima chiamata allo strumento | 5,845 s |
+| Cinque turni dopo ricreazione, ticket originale | 26,850 s |
+| Turni dal secondo al quinto | 20,124 s |
+| Avvio e ripresa del ticket originale | 59,827 s |
+| Ticket modificato a processo caldo | 19,080 s |
+| Ritorno al ticket originale a processo caldo | 19,085 s |
+| Ticket modificato dopo ricreazione | 29,201 s |
+
+La preparazione è un’operazione separata dal costo della conversione. Come nella prova NVFP4, il prefisso inviato contiene un token aggiuntivo per recuperare gli stessi 260.768 token dopo il riavvio. La risposta di preparazione contiene un solo token. La soglia di scrittura viene alzata oltre il contesto prima della chat. Per il ciclo di ripresa il servizio ha letto 3.153.895.424 byte dal volume, con un ripristino e zero nuove scritture. Il primo turno ha elaborato 32 token nuovi. Il contatore di ripristino è rimasto fermo nei cicli a caldo. L’ultimo turno del ticket originale ha avuto un tasso di successo nella cache degli esperti del 98,7%, separato dal riuso del prefisso. Il container ha raggiunto 1 GiB di swap, senza terminazioni per esaurimento di memoria.
+
+Il primo tentativo del ticket modificato dopo il riavvio è stato interrotto al controllo senza chiave del turno 5. I quattro turni precedenti hanno impiegato 8,009 s, 9,789 s, 2,959 s e 1,233 s. Servizio ancora operativo, nessun quinto invio autenticato. Per la tabella abbiamo ripetuto l’intera sequenza sul nuovo container. Il nuovo processo ha ripristinato 260.768 token in 1,129 s e letto 33 token nuovi. Tutte le sequenze completate hanno restituito il percorso atteso dello strumento e recuperato i tre codici. Il controllo esatto della prima riga del riepilogo è riuscito tre volte su quattro e fallito con ticket modificato a processo caldo. Il secondo turno ha raggiunto il limite in tre sequenze. Il controllo testuale del terzo turno del ciclo principale ha trovato i due casi richiesti ma non la sintassi attesa del generatore. La qualità del codice non è stata verificata con esecuzione. La chat breve successiva ha risposto con l’orario corretto, 87 token nuovi e 185 di uscita, lettura 76,7 tok/s e generazione 61,7 tok/s. Primo token in 1,179 s, primo testo in 3,108 s, totale 4,176 s.
+
+### Confronto operativo a 262k
+
+| Misura | llama.cpp Q2_K | Tandem Q2_K statico | Basalt da Q2_K convertito |
+|---|---:|---:|---:|
+| Preparazione e salvataggio del prefisso | 1.158,509 s | 996,420 s | circa 114,920 s |
+| Primo token dal servizio pronto dopo riavvio | 5,503 s | 5,757 s | 2,563 s |
+| Primo frammento di chiamata allo strumento | 6,823 s | 11,243 s | 5,845 s |
+| Cinque turni dopo riavvio, ripristino incluso | 26,763 s | 58,223 s | 26,850 s |
+| Token generati nei cinque turni | 566 | 824 | 783 |
+| Cinque turni con prefisso attivo | 22,958 s | 55,007 s | 19,085 s |
+| Ticket modificato con ripristino | 28,102 s | 43,965 s | 29,201 s |
+| Ultimo turno originale, 262.000 + 144 | 7,037 s | 12,404 s | 5,230 s |
+| Generazione ultimo turno originale | 41,59 tok/s | 25,15 tok/s | 49,90 tok/s |
+
+Il profilo Basalt viene confrontato per utilità sul PC, con le differenze descritte sopra. La sua preparazione è molto più breve e il ciclo a caldo è risultato il più veloce. Il divario dopo riavvio rispetto a llama.cpp è di 87 ms in una singola osservazione, insufficiente per stabilire una superiorità. Sono cambiate anche le lunghezze delle risposte. Sull’ultimo turno a parità di token prodotti, i token nuovi di ingresso sono rispettivamente 649, 391 e 431. Il profilo di Basalt usa la stessa richiesta iniziale di 260.800 token e ripristina gli stessi 260.768 token. Il risultato storico di Basalt NVFP4 da 58,240 s, nel [confronto precedente](CACHE.md), riguarda pesi differenti, KV NVFP4 e un altro regime di speculazione. Non si può attribuire l’intero miglioramento alla quantizzazione.
+
+### Basalt convertito dopo la ricreazione
+
+Cinque richieste in **26,850 s** con 783 token prodotti. Dal secondo al quinto turno il server ha letto 565 token nuovi su 1.045.795 in 20,124 s complessivi, inclusa la generazione.
+
+| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| File | 260.800 | 260.768 | 32 | 123 | 15,50 | 29,10 | 2,563 | 5,845 | 6,726 | `tool_calls` |
+| Correzione | 260.963 | 260.922 | 41 | 320 | 22,00 | 43,00 | 1,955 | 4,345 | 9,635 | `length` |
+| Test | 261.332 | 261.282 | 50 | 126 | 54,40 | 62,70 | 0,962 | 1,466 | 3,166 | `stop` |
+| Codici | 261.500 | 261.457 | 43 | 70 | 51,20 | 57,50 | 0,875 | 1,626 | 2,093 | `stop` |
+| Riepilogo | 262.000 | 261.569 | 431 | 144 | 204,10 | 49,90 | 2,157 | 3,071 | 5,230 | `length` |
+
+### Basalt convertito a caldo con ticket modificato
+
+Cinque richieste in **19,080 s** con 787 token prodotti. Dal secondo al quinto turno il server ha letto 560 token nuovi su 1.045.770 in 15,958 s complessivi, inclusa la generazione.
+
+| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| File | 260.801 | 260.768 | 33 | 123 | 42,70 | 58,70 | 0,808 | 2,652 | 3,122 | `tool_calls` |
+| Correzione | 260.964 | 260.923 | 41 | 286 | 74,30 | 59,10 | 0,580 | 1,433 | 5,621 | `stop` |
+| Test | 261.298 | 261.249 | 49 | 168 | 59,80 | 64,20 | 0,859 | 1,929 | 3,671 | `stop` |
+| Codici | 261.508 | 261.465 | 43 | 66 | 65,90 | 63,20 | 0,677 | 1,332 | 1,723 | `stop` |
+| Riepilogo | 262.000 | 261.573 | 427 | 144 | 220,20 | 52,50 | 1,989 | 3,361 | 4,943 | `length` |
+
+### Basalt convertito a caldo con ticket originale
+
+Cinque richieste in **19,085 s** con 835 token prodotti. Dal secondo al quinto turno il server ha letto 513 token nuovi su 1.045.845 in 16,289 s complessivi, inclusa la generazione.
+
+| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| File | 260.800 | 260.768 | 32 | 123 | 44,60 | 63,70 | 0,754 | 2,318 | 2,796 | `tool_calls` |
+| Correzione | 260.963 | 260.922 | 41 | 320 | 60,60 | 63,60 | 0,703 | 2,004 | 5,918 | `length` |
+| Test | 261.332 | 261.282 | 50 | 176 | 66,20 | 71,90 | 0,796 | 1,499 | 3,435 | `stop` |
+| Codici | 261.550 | 261.507 | 43 | 72 | 50,50 | 54,10 | 0,881 | 1,781 | 2,212 | `stop` |
+| Riepilogo | 262.000 | 261.621 | 379 | 144 | 188,20 | 57,20 | 2,046 | 3,268 | 4,724 | `length` |
+
+### Basalt convertito dopo ricreazione con ticket modificato
+
+Cinque richieste in **29,201 s** con 726 token prodotti. Dal secondo al quinto turno il server ha letto 619 token nuovi su 1.045.610 in 23,914 s complessivi, inclusa la generazione.
+
+| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| File | 260.801 | 260.768 | 33 | 59 | 13,80 | 24,70 | 2,894 | 4,240 | 5,287 | `tool_calls` |
+| Correzione | 260.900 | 260.859 | 41 | 320 | 21,60 | 38,70 | 1,938 | 6,398 | 10,317 | `length` |
+| Test | 261.268 | 261.219 | 49 | 132 | 62,20 | 65,00 | 0,824 | 1,430 | 3,055 | `stop` |
+| Codici | 261.442 | 261.400 | 42 | 71 | 36,90 | 36,70 | 1,171 | 2,705 | 3,108 | `stop` |
+| Riepilogo | 262.000 | 261.513 | 487 | 144 | 209,80 | 58,00 | 2,359 | 3,302 | 7,434 | `length` |
 
 ## Perché il README di Tandem riporta 266 tok/s con 16 GB
 

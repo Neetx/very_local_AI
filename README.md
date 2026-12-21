@@ -2,6 +2,8 @@
 
 Il ramo `prova/basalt-q2k-conversione-262k` usa i tre GGUF di llama.cpp come sorgente e il convertitore della release Basalt 0.10.0. È una prova di compatibilità con trasformazioni di precisione. [CONVERSIONE.md](CONVERSIONE.md) documenta variante e verifiche. La coppia a pesi invariati è descritta in [Q2_K.md](Q2_K.md).
 
+**Sul PC di prova** il pack convertito e lo stato sintetico sono già pronti. La ripresa a 262k ha richiesto 26,850 s per cinque turni con 783 token di uscita. Il ciclo a caldo ha richiesto 19,085 s. Basalt ha usato circa 1 GiB di swap sul limite della VM standard. Per vedere i numeri per turno e le differenze di quantizzazione leggi il [confronto operativo](Q2_K.md#confronto-operativo-a-262k).
+
 ## Riprodurre il profilo
 
 Usa PowerShell 7.4 o successivo e Docker Desktop con WSL 2 e GPU NVIDIA. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Una nuova prova di configurazione richiede un ramo `prova/<motore>-<variante>` separato. Mantieni i pesi e la chiave locali. Git non cambia il server in esecuzione.
