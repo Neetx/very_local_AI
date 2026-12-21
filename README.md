@@ -2,7 +2,7 @@
 
 Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-swap` |
+| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-3g` |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/inference/v1` |
 | Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
@@ -13,15 +13,26 @@ Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/ma
 
 Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
 
-## Controllo preliminare con 2,5 GiB per il motore
+## Quanto contesto regge con WSL alle impostazioni originali
 
-**Configurazione insufficiente secondo il piano di Magnitude.** Su `prova/magnitude-q2k-swap` il container ha 6,5 GiB più 1 GiB di swap e una quota di 8 CPU. Magnitude ha un budget di 2,5 GiB per la RAM e 14 GiB per la VRAM. Con questi valori `magnitude models context` segnala che al profilo da 262.144 token mancano 102,9 MB. Il primo profilo inferiore indicato come compatibile è 192K. Non è stata inviata una richiesta di generazione su questo branch. I dati storici sotto si riferiscono alla prova originale.
+**128k riusciti, 262k falliti.** Il 21 dicembre 2026 su `prova/magnitude-q2k-3g` Magnitude 0.3.47 ha usato Qwen4 Q2_K con finestra da 262.144, budget di 3 GiB RAM e 14 GiB VRAM. Docker ha imposto al servizio 6,5 GiB di RAM, fino a 1 GiB di swap e una quota di 8 CPU. WSL disponeva di 7,71 GiB. La GPU è la 5070 Ti da 16 GB. Le righe seguenti sono misure singole in sequenza sul modello caldo. Ogni input è stato letto per intero senza cache.
+
+| Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 16.316 | 144 | 3.063,0 | 28,82 | 5,40 s | 8,05 s | 10,34 s | 3/3 |
+| 131.072 | 144 | 2.261,9 | 10,30 | 58,88 s | 64,32 s | 72,61 s | 3/3 |
+
+I tre codici sono comparsi esattamente nella prima riga nell'ordine corretto. Il limite di 144 token include il ragionamento e ha interrotto l'elenco successivo con `finish_reason=length`. La calibrazione iniziale da 1.088 token con caricamento del modello ha richiesto 60,03 s per il primo frammento, di cui 5,22 s misurati dal motore, e 64,52 s totali. Lettura a 214,4 tok/s e generazione di 144 token a 31,49 tok/s.
+
+Il contatore locale ha poi verificato **262.000 token di input**. Il flusso si è chiuso dopo **41,05 s** senza primo token, dati di utilizzo o evento finale. Il container ha raggiunto 6,5 GiB, `memory.events` ha registrato `oom_kill 1` e Docker ha segnalato `OOMKilled=true` pur mostrando il servizio come sano. Non usare il tempo al guasto come TTFT. Non possiamo confermare quanti token abbia letto il modello prima del guasto.
+
+**Uso pratico.** Una richiesta riuscita a 128k non garantisce stabilità per sessioni lunghe. Tieni il contesto più corto possibile e compatta la cronologia prima di avvicinarti a questa soglia. Usa i profili standard per il lavoro reale. A 262.000 token restano solo 144 token per tutta l'uscita. I tentativi con budget diversi sono conservati nei branch `prova/magnitude-q2k-contesto`, `prova/magnitude-q2k-limiti` e `prova/magnitude-q2k-swap`.
 
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
-- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-swap` e segui i passi sotto.
+- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-3g` e segui i passi sotto.
 - Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
 - Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
@@ -168,6 +179,89 @@ $fix.choices[0].message.content
 
 Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve conservare il primo pari e restituire `-1` quando manca. Verifica gli assert proposti prima di usare la modifica.
 
+
+## 5. Misure con input lungo
+
+Usa PowerShell 7 dopo il punto 4 con il modello già caldo, `$api`, `$base`, `$headers` e `$id` impostati. Usa una sola richiesta alla volta. Il test usa un registro sintetico con tre codici al 5%, 50% e 95% circa del testo. Le righe cambiano numero, durata e dimensione. Si chiede al modello di restituire i codici sulla prima riga e continuare a scrivere fino al limite. È una prova di carico e recupero puntuale, non di qualità del codice.
+
+| Input desiderato | `$n` | `$pad` |
+|---:|---:|---:|
+| 1.088 | 8 | 0 |
+| 16.316 | 138 | 18 |
+| 131.072 | 1118 | 114 |
+| 262.000 | 2238 | 2 |
+
+```powershell
+$n = 138
+$pad = 18
+$intro="Leggi tutto il registro dei servizi. Solo tre righe iniziano con ALLARME. Memorizza i loro codici a sei cifre nell'ordine in cui compaiono.`n"
+$end="Fine del registro. Scrivi sulla prima riga solo i tre codici ALLARME, in ordine, separati da spazi. Poi proponi dieci controlli tecnici per indagare le anomalie, con una frase dettagliata per ciascun controllo."
+$records="Esecuzione {0:D5} | ordini | risposta 200 | durata {1:D3} ms | righe {2:D4}`nEsecuzione {0:D5} | indice aggiornato | documenti {2:D4} | attesa {1:D3} ms`nEsecuzione {0:D5} | coda elaborata | tentativi 1 | ritardo {3:D3} ms`nEsecuzione {0:D5} | archivio salvato | dimensione {2:D4} KiB | blocchi {3:D3}`n"
+$righe = for ($i = 0; $i -lt $n; $i++) {
+    if ($i -eq [math]::Floor($n * 0.05)) { "ALLARME 456729 | ordini`n" }
+    if ($i -eq [math]::Floor($n * 0.50)) { "ALLARME 831605 | indice`n" }
+    if ($i -eq [math]::Floor($n * 0.95)) { "ALLARME 274193 | archivio`n" }
+    $records -f $i,(($i*17+13)%1000),(($i*613+19)%10000),(($i*41+73)%1000)
+}
+$testo = $intro + ($righe -join '') + 'Conferme' + (' OK' * $pad) + "`n" + $end
+$messaggi = @(@{role='user'; content=$testo})
+$prova = @{model=$id; messages=$messaggi; output_config=@{effort='low'}} | ConvertTo-Json -Depth 6
+$conta = Invoke-RestMethod "$api/inference/anthropic/v1/messages/count_tokens" -Headers $headers -Method Post -ContentType 'application/json' -Body $prova -NoProxy -MaximumRedirection 0
+$conta.input_tokens
+```
+
+Confronta il risultato con la tabella prima di procedere. La verifica definitiva viene dal campo `usage.prompt_tokens` della risposta OpenAI. Il conteggio preventivo da solo non prova che il modello abbia letto il testo.
+
+```powershell
+$body = @{
+    model=$id; messages=$messaggi; temperature=0
+    reasoning_effort='low'; thinking_budget_tokens=48; max_completion_tokens=144
+    cache_prompt=$false; cache_salt=[guid]::NewGuid().ToString()
+    stream=$true; stream_options=@{include_usage=$true}
+} | ConvertTo-Json -Depth 8 -Compress
+```
+
+Leggi gli eventi in PowerShell senza salvare il flusso. Il primo frammento di contenuto o ragionamento conta come TTFT. Il primo testo visibile esclude il ragionamento. Entrambi i tempi includono la chiamata HTTP locale, escludono costruzione e conteggio del prompt e ignorano i pacchetti vuoti.
+
+```powershell
+$handler = [Net.Http.HttpClientHandler]::new()
+$handler.AllowAutoRedirect = $false
+$handler.UseProxy = $false
+$client = [Net.Http.HttpClient]::new($handler)
+$client.Timeout = [TimeSpan]::FromMinutes(60)
+$req = [Net.Http.HttpRequestMessage]::new('POST', "$base/chat/completions")
+$req.Headers.Add('Authorization', $headers.Authorization)
+$req.Content = [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json')
+$primo = $visibile = $uso = $tempi = $fine = $null
+$risposta = ''
+$cronometro = [Diagnostics.Stopwatch]::StartNew()
+try {
+    $http = $client.Send($req, [Net.Http.HttpCompletionOption]::ResponseHeadersRead)
+    [void]$http.EnsureSuccessStatusCode()
+    $lettore = [IO.StreamReader]::new($http.Content.ReadAsStream())
+    while ($null -ne ($linea = $lettore.ReadLine())) {
+        if ($linea -eq 'data: [DONE]') { break }
+        if (!$linea.StartsWith('data: ')) { continue }
+        $evento = $linea.Substring(6) | ConvertFrom-Json
+        if ($evento.usage) { $uso = $evento.usage }
+        if ($evento.timings) { $tempi = $evento.timings }
+        if (!$evento.choices.Count) { continue }
+        $delta = $evento.choices[0].delta
+        if ($evento.choices[0].finish_reason) { $fine = $evento.choices[0].finish_reason }
+        if (!$primo -and ($delta.content -or $delta.reasoning_content)) { $primo = $cronometro.ElapsedMilliseconds }
+        if (!$visibile -and $delta.content) { $visibile = $cronometro.ElapsedMilliseconds }
+        $risposta += $delta.content
+    }
+    $cronometro.Stop()
+} finally { $client.Dispose() }
+if ($linea -ne 'data: [DONE]' -or !$uso -or !$tempi) { throw 'Misura incompleta' }
+"TTFT $primo ms, testo $visibile ms, totale $($cronometro.ElapsedMilliseconds) ms, fine $fine"
+$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details
+$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms
+($risposta.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
+```
+
+Per confrontare le richieste controlla che `prompt_n` corrisponda al conteggio iniziale, che i token in cache siano zero e che la prima riga sia esatta. La lettura e la generazione sono le velocità riportate dal motore. Il TTFT misurato dal client può includere anche il caricamento del modello se è rimasto inattivo per almeno tre minuti.
 
 ## Dati storici del branch `prova/magnitude-q2k` sulla RTX 5070 Ti
 
