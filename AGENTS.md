@@ -2,6 +2,8 @@
 
 ## Scopo e branch
 
+- Il profilo consigliato per il coding a 262k è questo ramo Basalt con il Q2_K convertito. Leggi la [motivazione](RISULTATI.md#scelta-attuale-per-il-coding-a-262k). Mantieni separati i benchmark diagnostici a contesto ridotto. Al termine di una prova temporanea ripristina questo servizio salvo diverse istruzioni dell’utente.
+
 - La macchina di riferimento è Windows 11 con RTX 5070 Ti da 16 GB, Ryzen 5 3600 e 16 GB di RAM. Mantieni Docker Desktop con WSL 2 e container Linux. Non modificare la memoria di WSL o il sistema host senza autorizzazione. L'eventuale aumento a 10 GiB per queste prove è temporaneo.
 - Mantieni lo slot con 262.144 token utili per tutti i test, anche con input brevi. Un ramo `prova/<motore>-<variante>-262k` per ogni configurazione nuova. Prima usa `git status --short --branch`. Mantieni invariata la configurazione di `main`. Se è richiesto un confronto, allinea i risultati in [RISULTATI.md](RISULTATI.md) anche su `main`. Conserva i branch finché l’utente non ne richiede la rimozione. Un cambio di branch non cambia il server in esecuzione.
 - Un servizio `llm`, uno slot di testo, GPU NVIDIA, alias `qwen4`, API OpenAI `http://127.0.0.1:8080/v1`. Mantieni in [compose.yaml](compose.yaml) la configurazione reale, in [Dockerfile](Dockerfile) la build e nel [README](README.md) i comandi PowerShell e Docker riproducibili senza wrapper. Mantieni [chat.json](chat.json) e [coding-agent.json](coding-agent.json) coerenti con il motore.

@@ -1,4 +1,6 @@
-# Qwen4 Q2_K di ggml-org convertito per Basalt
+# Qwen4 Q2_K convertito per Basalt · Profilo consigliato a 262k
+
+**Scelta attuale per la RTX 5070 Ti con 16 GB di RAM.** Il [riepilogo della decisione](RISULTATI.md#scelta-attuale-per-il-coding-a-262k) indica carichi, limiti e alternativa con i GGUF originali.
 
 Il ramo `prova/basalt-q2k-conversione-262k` usa i tre GGUF di llama.cpp come sorgente e il convertitore della release Basalt 0.10.0. È una prova di compatibilità con trasformazioni di precisione. [CONVERSIONE.md](CONVERSIONE.md) documenta variante e verifiche. La coppia a pesi invariati è descritta in [Q2_K.md](Q2_K.md).
 
