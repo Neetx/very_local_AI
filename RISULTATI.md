@@ -1,23 +1,128 @@
-# Qwen4 sulla RTX 5070 Ti · Risultati locali
+# Qwen4 sulla RTX 5070 Ti · Confronto locale
 
-**A 262.144 token il miglior tempo totale è stato 141,00 s con Basalt NVFP4.** Il primo testo leggibile è arrivato dopo 136,08 s. L’attesa del primo testo ha assorbito oltre il 95% del tempo. Nessuna configurazione ha dimostrato tempi di risposta interattivi in una sessione di coding a finestra piena.
+**Basalt ha completato la prova da 262.144 token in 141,00 s.** llama.cpp ha generato quasi il doppio dei token al secondo, ma ha impiegato 1.037,13 s solo per arrivare al primo token. Per una richiesta nuova a finestra piena la lettura del prompt domina il tempo totale.
 
-Misure locali del 21 dicembre 2026 con Qwen4-35B-A3B, RTX 5070 Ti da 16 GB, driver 610.88, Ryzen 5 3600, 16 GB di RAM DDR4, SSD NVMe, Windows 11 e Docker Desktop 4.103.0. WSL 2 standard vedeva 7,71 GiB. La prova temporanea con limite a 10 GiB ne vedeva 9,71. Il limite standard è stato ripristinato.
+Windows 11, Docker Desktop 4.103.0 su WSL 2, Ryzen 5 3600, 16 GB di RAM DDR4, RTX 5070 Ti da 16 GB con driver 610.88 e SSD NVMe. Prove locali del 21 dicembre 2026 con Qwen4-35B-A3B già caricato. Sono esclusi download, compilazione, avvio del server e conteggio preliminare dei token.
 
-## Classifica per motore
+[Generazione](#generazione-in-token-al-secondo) · [Primo token](#secondi-al-primo-token) · [Totale](#secondi-totali-per-richiesta) · [Lettura](#lettura-dei-token-nuovi-in-token-al-secondo) · [Primo testo](#secondi-al-primo-testo-visibile) · [Coding](#coding-in-due-turni) · [Misure complete](#misure-per-singola-richiesta) · [Come ripetere i test](MISURE.md)
 
-Ordine per miglior tempo totale misurato a finestra piena. Le tre colonne di velocità indicano i **massimi osservati in tok/s di generazione** per quel carico. I massimi e i tempi migliori possono provenire da richieste diverse. In chat e coding breve Basalt usava NVFP4 e gli altri tre motori Q2_K. La colonna del coding misura la risposta con la correzione, escluso il turno precedente di richiesta del file.
+## Come leggere i risultati
 
-| Posto a 262k | Motore | Totale a 262k | Generazione a 262k | Chat da 87 token | Correzione breve |
-|---:|---|---:|---:|---:|---:|
-| 1 | Basalt 0.10.0 | **141,00 s** | **20,9** | 22,1 | 16,9 |
-| 2 | Magnitude 0.3.47 | 185,70 s¹ | 9,49¹ | **71,2** | **50,5** |
-| 3 | Tandem 0.7.3 | 267,12 s¹ | 17,40 | 44,6 | 45,5 |
-| — | llama.cpp b13559 | — | — | 28,5 | 44,1 |
+- Ogni cella indica una richiesta osservata. Tutte le metriche della stessa combinazione motore/carico provengono dalla stessa richiesta. Il grassetto evidenzia il risultato migliore in ciascuna colonna. La tabella confronta configurazioni complete con differenze di quantizzazione, cache e generazione speculativa.
+- **Chat** usa lo stesso quesito sugli orari, con 87 token in ingresso. **Correzione** misura il secondo turno di coding, dopo la richiesta simulata di `read_file`. Il tempo complessivo dei due turni è indicato separatamente. La lunghezza delle risposte brevi è variabile.
+- **16.316, 131.072 e 262.000** sono i token effettivi di ingresso del registro a tre codici. Tutti i registri hanno generato 144 token incluso il ragionamento, con zero token di input riutilizzati. Tutte e 15 le richieste hanno riportato correttamente i codici al 5%, 50% e 95% del testo. La spiegazione è stata troncata al limite. Il primo token può essere di ragionamento. La velocità di generazione esclude la lettura del prompt.
+- **¹ Magnitude a 262.000** usa la prova precedente con limite WSL temporaneo di 10 GiB. Su WSL standard (7,71 GiB visibili), Magnitude aveva esaurito la memoria dopo 41,05 s senza primo token. Tutte le altre celle utilizzano WSL standard. Il limite corrente è rimasto invariato.
 
-¹ Limite WSL temporaneo di 10 GiB. Su WSL standard Tandem ha impiegato **267,46 s** e ha ottenuto il suo massimo di 17,40 tok/s. Magnitude ha esaurito la memoria. Il trattino indica che manca una misura comparabile. La chat diretta di llama.cpp da 45 token ha raggiunto 43,3 tok/s e usa un altro prompt.
+## Confronto sui cinque carichi
 
-## Tutte le richieste completate a finestra piena
+### Generazione in token al secondo
+
+| Motore | Chat | Correzione | 16.316 | 131.072 | 262.000 |
+|---|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | 22,10 | 16,90 | 15,00 | 21,30 | 20,90 |
+| Magnitude Q2_K | 33,73 | 33,96 | 28,82 | 10,30 | 9,49¹ |
+| Tandem Q4 + MTP | 26,17 | 30,60 | 21,64 | 18,94 | 17,40 |
+| llama.cpp Q2_K | **42,77** | **45,54** | **45,39** | **43,48** | **41,32** |
+| Tandem Q2_K statico | 31,83 | 42,84 | 43,24 | 36,25 | 27,26 |
+
+### Secondi al primo token
+
+| Motore | Chat | Correzione | 16.316 | 131.072 | 262.000 |
+|---|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | **2,55** | 3,89 | 14,06 | 71,85 | **134,37** |
+| Magnitude Q2_K | 4,36 | 0,82 | **5,40** | **58,88** | 170,62¹ |
+| Tandem Q4 + MTP | 5,56 | 1,21 | 16,67 | 114,07 | 259,25 |
+| llama.cpp Q2_K | 5,63 | **0,47** | 66,37 | 516,31 | 1.037,13 |
+| Tandem Q2_K statico | 5,14 | 0,59 | 59,74 | 517,53 | 1.047,54 |
+
+### Secondi totali per richiesta
+
+| Motore | Chat | Correzione | 16.316 | 131.072 | 262.000 |
+|---|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | **10,23** | 17,17 | 22,14 | 78,34 | **141,00** |
+| Magnitude Q2_K | 11,30 | 16,02 | **10,34** | **72,61** | 185,70¹ |
+| Tandem Q4 + MTP | 11,20 | 14,90 | 23,27 | 121,62 | 267,46 |
+| llama.cpp Q2_K | 10,34 | 6,75 | 69,52 | 519,60 | 1.040,58 |
+| Tandem Q2_K statico | 11,01 | **4,55** | 63,05 | 521,47 | 1.052,78 |
+
+### Lettura dei token nuovi in token al secondo
+
+| Motore | Chat | Correzione | 16.316 | 131.072 | 262.000 |
+|---|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | **39,10** | 11,40 | 1.204,40 | 1.864,80 | **1.957,00** |
+| Magnitude Q2_K | 20,89 | 56,75 | **3.063,00** | **2.261,90** | 1.541,40¹ |
+| Tandem Q4 + MTP | 15,86 | 33,42 | 980,27 | 1.149,62 | 1.011,30 |
+| llama.cpp Q2_K | 15,54 | **88,82** | 245,92 | 253,89 | 252,65 |
+| Tandem Q2_K statico | 16,99 | 72,52 | 273,25 | 253,29 | 250,14 |
+
+### Secondi al primo testo visibile
+
+| Motore | Chat | Correzione | 16.316 | 131.072 | 262.000 |
+|---|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | **6,50** | 9,80 | 17,90 | 73,54 | **136,08** |
+| Magnitude Q2_K | 9,36 | 10,76 | **8,05** | **64,32** | 178,77¹ |
+| Tandem Q4 + MTP | 9,11 | 9,51 | 19,31 | 117,45 | 263,52 |
+| llama.cpp Q2_K | 8,44 | 3,00 | 67,48 | 517,32 | 1.038,37 |
+| Tandem Q2_K statico | 8,57 | **1,99** | 60,86 | 518,71 | 1.049,23 |
+
+### Coding in due turni
+
+| Motore | Richiesta file | Correzione | Somma HTTP | Token riusati nella correzione |
+|---|---:|---:|---:|---:|
+| Tandem Q2_K statico | 3,30 s | 4,55 s | 7,86 s | 300 su 341 |
+| llama.cpp Q2_K | 2,60 s | 6,75 s | 9,34 s | 300 su 341 |
+| Tandem Q4 + MTP | 6,15 s | 14,90 s | 21,05 s | 304 su 344 |
+| Magnitude Q2_K | 5,73 s | 16,02 s | 21,76 s | 304 su 344 |
+| Basalt NVFP4 | 7,81 s | 17,17 s | 24,98 s | 300 su 341 |
+
+La somma è calcolata sui millisecondi originali. Comprende due richieste HTTP consecutive. Il client ha simulato il file in memoria. I cinque profili hanno chiesto il percorso corretto e proposto due assert sul caso con zero e sul caso privo di pari. Il controllo è stato manuale, senza esecuzione del codice. Le risposte hanno lunghezze diverse. Per esempio, Tandem Q2_K ha scritto 171 token nella correzione e Magnitude 515.
+
+### Misure per singola richiesta
+
+Il tempo al primo token include il ragionamento. Nella riga File la colonna Testo o chiamata identifica il primo evento di chiamata allo strumento. Tutti i tempi della tabella sono in secondi. I tempi storici disponibili al centesimo sono riportati con lo zero finale.
+
+| Motore | Prova | Input (in cache) | Output | Lettura tok/s | Generazione tok/s | Primo token | Testo o chiamata | Totale |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Basalt NVFP4 | Chat | 87 (0) | 176 | 39,10 | 22,10 | 2,545 | 6,496 | 10,229 |
+| Basalt NVFP4 | File | 262 (0) | 39 | 71,80 | 9,50 | 4,139 | 6,294 | 7,806 |
+| Basalt NVFP4 | Correzione | 341 (300) | 229 | 11,40 | 16,90 | 3,893 | 9,801 | 17,173 |
+| Basalt NVFP4 | 16k | 16.316 (0) | 144 | 1.204,40 | 15,00 | 14,064 | 17,903 | 22,140 |
+| Basalt NVFP4 | 128k | 131.072 (0) | 144 | 1.864,80 | 21,30 | 71,846 | 73,538 | 78,344 |
+| Basalt NVFP4 | 262k | 262.000 (0) | 144 | 1.957,00 | 20,90 | 134,372 | 136,075 | 140,998 |
+| Magnitude Q2_K | Chat | 87 (0) | 233 | 20,89 | 33,73 | 4,364 | 9,356 | 11,295 |
+| Magnitude Q2_K | File | 262 (0) | 42 | 97,05 | 22,78 | 3,931 | 4,929 | 5,734 |
+| Magnitude Q2_K | Correzione | 344 (304) | 515 | 56,75 | 33,96 | 0,820 | 10,761 | 16,021 |
+| Magnitude Q2_K | 16k | 16.316 (0) | 144 | 3.063,00 | 28,82 | 5,400 | 8,050 | 10,340 |
+| Magnitude Q2_K | 128k | 131.072 (0) | 144 | 2.261,90 | 10,30 | 58,880 | 64,320 | 72,610 |
+| Magnitude Q2_K | 262k¹ | 262.000 (0) | 144 | 1.541,40 | 9,49 | 170,620 | 178,770 | 185,700 |
+| Tandem Q4 + MTP | Chat | 87 (0) | 149 | 15,86 | 26,17 | 5,555 | 9,108 | 11,203 |
+| Tandem Q4 + MTP | File | 262 (0) | 42 | 67,66 | 18,68 | 3,951 | 5,030 | 6,145 |
+| Tandem Q4 + MTP | Correzione | 344 (304) | 420 | 33,42 | 30,60 | 1,212 | 9,510 | 14,904 |
+| Tandem Q4 + MTP | 16k | 16.316 (0) | 144 | 980,27 | 21,64 | 16,673 | 19,308 | 23,270 |
+| Tandem Q4 + MTP | 128k | 131.072 (0) | 144 | 1.149,62 | 18,94 | 114,069 | 117,454 | 121,618 |
+| Tandem Q4 + MTP | 262k | 262.000 (0) | 144 | 1.011,30 | 17,40 | 259,248 | 263,516 | 267,464 |
+| llama.cpp Q2_K | Chat | 87 (0) | 203 | 15,54 | 42,77 | 5,626 | 8,439 | 10,337 |
+| llama.cpp Q2_K | File | 262 (0) | 39 | 154,78 | 42,79 | 1,708 | 2,149 | 2,596 |
+| llama.cpp Q2_K | Correzione | 341 (300) | 287 | 88,82 | 45,54 | 0,466 | 3,003 | 6,747 |
+| llama.cpp Q2_K | 16k | 16.316 (0) | 144 | 245,92 | 45,39 | 66,374 | 67,482 | 69,524 |
+| llama.cpp Q2_K | 128k | 131.072 (0) | 144 | 253,89 | 43,48 | 516,314 | 517,323 | 519,604 |
+| llama.cpp Q2_K | 262k | 262.000 (0) | 144 | 252,65 | 41,32 | 1.037,127 | 1.038,366 | 1.040,578 |
+| Tandem Q2_K statico | Chat | 87 (0) | 188 | 16,99 | 31,83 | 5,144 | 8,567 | 11,008 |
+| Tandem Q2_K statico | File | 262 (0) | 39 | 118,15 | 40,16 | 2,343 | 2,804 | 3,302 |
+| Tandem Q2_K statico | Correzione | 341 (300) | 171 | 72,52 | 42,84 | 0,586 | 1,993 | 4,554 |
+| Tandem Q2_K statico | 16k | 16.316 (0) | 144 | 273,25 | 43,24 | 59,739 | 60,864 | 63,046 |
+| Tandem Q2_K statico | 128k | 131.072 (0) | 144 | 253,29 | 36,25 | 517,529 | 518,714 | 521,474 |
+| Tandem Q2_K statico | 262k | 262.000 (0) | 144 | 250,14 | 27,26 | 1.047,541 | 1.049,230 | 1.052,778 |
+
+## Quali richieste sono state confrontate
+
+- **llama.cpp b13559 e Tandem 0.7.3 Q2_K statico** hanno eseguito chat, coding e i tre registri in sequenza sullo stesso modello caricato per ciascun motore. I registri hanno raggiunto il limite di 144 token. Su entrambi i server lo slot era di 262.144 e il contatore `oom_kill` è rimasto a zero. Alla fine di Tandem statico Windows aveva solo 311 MiB di memoria ancora impegnabile. La stabilità in presenza di altre applicazioni resta incerta.
+- **Tandem 0.7.3 Q4 con MTP** usa UD-Q4_K_XL e testa Q8_0. Le quattro nuove prove sono state abbinate alla richiesta storica da 262.000 con WSL standard. Le proposte accettate sui tre registri sono state 78/128, 74/135 e 80/124.
+- **Magnitude 0.3.47** usa il profilo con budget RAM di 3 GiB e VRAM di 14 GiB. Il container standard è limitato a 6,5 GiB più 1 GiB di swap. Le latenze di chat e coding sono state misurate nuovamente in streaming. I tre registri sono quelli documentati nei commit `c475e9b` e `788f30b`. Il precedente picco di chat a caldo di 71,2 tok/s apparteneva a un’altra esecuzione con parametri di memoria differenti. La nuova chat da 33,73 tok/s dispone di tutti i tempi del client.
+- **Basalt 0.10.0** usa la prima chat, la prima sessione di coding e i registri a tre codici di `c7741d5`. A 262.000 token è riportata la seconda lettura integrale, con una parola cambiata nell’istruzione finale. La prima, con l’istruzione identica agli altri motori, ha richiesto 142,38 s al primo token, 146,97 s al testo e 158,05 s in totale, a 8,8 tok/s di generazione. Entrambe sono più rapide nel totale rispetto agli altri profili provati.
+- I confronti sono misure singole. Non stimano la qualità delle modifiche a un progetto reale né la velocità sostenuta su risposte lunghe. Nei test brevi tutte le chat hanno indicato le 11:30. Le richieste autenticate hanno completato lo streaming e le stesse POST anonime hanno restituito HTTP 401.
+
+## Varianti precedenti a finestra piena
 
 Un client, modello già caricato, **262.000 token di input nuovi e 144 di output** compreso il ragionamento. Ogni riga rappresenta una sola richiesta. Il server ha contato zero token di input riutilizzati in ciascuna prova. Tutte le risposte hanno riportato correttamente i tre codici presenti circa al 5%, 50% e 95% di un registro sintetico. Lo streaming è terminato al limite di output, troncando la spiegazione dopo i codici.
 
@@ -32,12 +137,12 @@ Un client, modello già caricato, **262.000 token di input nuovi e 144 di output
 
 Le velocità sono quelle dichiarate dai motori. I tempi sono misurati dal client. Il primo token può appartenere al ragionamento. La colonna successiva misura l’attesa del primo testo della risposta. I formati dei pesi e le strategie di generazione variano fra motori.
 
-## Cosa ha fatto la differenza
+## Configurazioni e limiti di memoria
 
 - **Basalt 0.10.0** con pack NVFP4 da 34,38 GB, KV NVFP4 e `--max-context 262152` per lasciare otto token al server. Con `--prompt-cache 2 --prompt-cache-every 0` il motore ha conservato lo stato nel passaggio dal ragionamento alla risposta. Il totale della prima richiesta è sceso da 341,81 a 158,05 s (−53,8%). Cambiando una parola alla fine del prompt, il motore ha elaborato di nuovo tutti i 262.000 token. Il picco di 20,9 tok/s resta una singola osservazione. Il container ha raggiunto 1 GiB di swap. La GPU teneva in cache 5.580 esperti su 10.240.
 - **Tandem 0.7.3** con Unsloth UD-Q4_K_XL e testa separata `mtp-Qwen4-35B-A3B-Q8_0.gguf` (38,25 GB complessivi). Il batch automatico ha esaurito la memoria con entrambi i limiti WSL. Batch 8.192, microbatch 2.048 e lettura per strato hanno consentito di completare il test. Il motore ha accettato 80 proposte MTP su 124 in entrambe le misure. Aumentare la RAM di WSL ha fatto risparmiare solo 0,34 s in questa coppia di prove.
 - **Magnitude 0.3.47** con ggml-org Q2_K da 27,9 GB. Con WSL standard il servizio ha esaurito la memoria dopo 41,05 s senza produrre il primo token. A 10 GiB ha completato il test, con un campione di appena 246 MiB liberi su Windows. La prova usava un percorso API dedicato `/inference/v1` e una chiave separata.
-- **llama.cpp b13559** con ggml-org Q2_K è la configurazione di riferimento su `main` (`git show main:compose.yaml`). Ha allocato lo slot da 262.144 token e superato le prove di chat breve. Manca una misura locale a finestra piena con questo motore.
+- **llama.cpp b13559** con ggml-org Q2_K usa il profilo `f46c5bb`. Rispetto al servizio base di `main` include il template Jinja e parametri espliciti del ragionamento e del campionamento. I risultati della nuova serie sono riportati sopra.
 
 ## Limiti per il coding agent
 
@@ -67,7 +172,7 @@ Abbiamo riutilizzato l’immagine, il volume locale verificato con SHA-256 e il 
 
 **Memoria.** A fine prova da 131.072 token il servizio usava 1 GiB di swap, con zero arresti per memoria esaurita. Windows riportava 2.617 MiB di RAM disponibili e la GPU 585 MiB liberi. Il container aveva già servito due richieste a finestra piena prima di questa serie. I risultati descrivono quella sessione a caldo. L’ordine delle prove, il campionamento e lo stato delle cache possono cambiare le prestazioni.
 
-## Classifiche a parità di compito
+## Misure storiche e varianti brevi
 
 I motori usano Q2_K salvo indicazione diversa. Per Basalt il commit `43bb0ca` identifica la configurazione originale, ripresa senza modifiche nel ramo `prova/basalt-confronto-262k`. Per ripetere le misure consulta `git show prova/basalt-confronto-262k:README.md`.
 
@@ -132,7 +237,7 @@ A 16.316 token il test da 17 o 34 token di risposta cercava un codice, quello da
 
 ## Archivio locale delle configurazioni
 
-Le configurazioni iniziali sono state archiviate prima di eliminare i vecchi branch locali. La nuova serie Basalt usa lo stesso Compose del commit `43bb0ca`. I bundle contengono la cronologia Git, con Compose, README, verifiche e parametri di ciascuna prova. Sono nella cartella locale `.git` e non vengono trasferiti con un normale clone. I modelli e le credenziali rimangono separati.
+Le configurazioni iniziali sono state archiviate prima di eliminare i vecchi branch locali. Le nuove prove ripartono dai commit elencati in [MISURE.md](MISURE.md). I bundle contengono la cronologia Git, con Compose, README, verifiche e parametri di ciascuna prova. Sono nella cartella locale `.git` e non vengono trasferiti con un normale clone. I modelli e le credenziali rimangono separati.
 
 | Configurazione | Commit | Bundle locale |
 |---|---|---|

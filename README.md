@@ -1,5 +1,9 @@
 # Qwen4 su Basalt con 262.144 token utili
 
+**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+
+Il confronto comprende i risultati a finestra piena di llama.cpp, Tandem con ripartizione statica, Tandem con MTP, Magnitude e Basalt. Il ramo corrente avvia Basalt. I tempi delle altre configurazioni sono riportati a parità di carico.
+
 Branch `prova/basalt-confronto-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 Ti da 16 GB. Nessun aggiornamento hardware. Per il servizio usa [compose.yaml](compose.yaml). Per i parametri delle richieste vedi [chat](chat.json) e [coding agent](coding-agent.json).
 
 ## Confronto con chat, coding e contesti intermedi
