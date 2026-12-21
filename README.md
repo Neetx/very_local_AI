@@ -1,35 +1,53 @@
-# Basalt 0.10.0 con i GGUF Q2_K di llama.cpp
+# Qwen4 Q2_K di ggml-org convertito per Basalt
 
-**Prova di compatibilità fallita.** Branch `prova/basalt-q2k-262k` dal commit `73c0fef`. La release locale ha superato il controllo `doctor` ma il motore ha rifiutato il file nella verifica del formato con `not a .basalt model file (bad magic)`, codice 2. Il modello non è arrivato all’inferenza. Nessuna misura di velocità è attribuibile a Basalt Q2_K.
+Il ramo `prova/basalt-q2k-conversione-262k` usa i tre GGUF di llama.cpp come sorgente e il convertitore della release Basalt 0.10.0. È una prova di compatibilità con trasformazioni di precisione. [CONVERSIONE.md](CONVERSIONE.md) documenta variante e verifiche. La coppia a pesi invariati è descritta in [Q2_K.md](Q2_K.md).
 
-I tre file GGUF di ggml-org sono esattamente quelli di `prova/llama-cpp-cache-262k`. La verifica SHA-256 nel volume `qwen4-models` è riuscita. Il servizio precedente e i volumi delle cache non servono per questo controllo. Non usare `docker compose up` su questo ramo. [Compose](compose.yaml) registra i parametri previsti, mentre la prova esegue il binario direttamente in container isolati, senza aprire porte.
+## Riprodurre il profilo
 
-## Ripetere il controllo
+Usa PowerShell 7.4 o successivo e Docker Desktop con WSL 2 e GPU NVIDIA. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Una nuova prova di configurazione richiede un ramo `prova/<motore>-<variante>` separato. Mantieni i pesi e la chiave locali. Git non cambia il server in esecuzione.
 
-Usa PowerShell 7.4 o successivo. Immagine e revisione della build provengono da [Dockerfile](Dockerfile), come nel ramo `prova/basalt-cache-262k`. Il manifest di release è stato verificato con Minisign e i tre hash di archivio, firma e manifest confrontati con quelli fissati. Prepara il volume GGUF come nel README di `prova/llama-cpp-cache-262k`. Non usare il pack NVFP4 per questa misura.
+Per l’immagine server e i GGUF segui [CONVERSIONE.md](CONVERSIONE.md). Il server legge il volume dedicato `qwen4-basalt-q2k-compat-a4cfc94f` in sola lettura. Non scaricare pack NVFP4 o STQ. Per partire dai GGUF segui la sezione sui pesi nel README di `prova/llama-cpp-cache-262k`. La chiave Windows è `api-key.txt`, esclusa da Git. Se manca creala una volta.
 
 ```powershell
-git status --short --branch
+if (!(Test-Path -LiteralPath .\api-key.txt)) {
+    $key = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    New-Item -Path .\api-key.txt -ItemType File -Value $key | Out-Null
+}
 docker compose config --quiet
-$image = docker compose config --images
-docker run --rm --pull never --network none --read-only --cap-drop ALL --user 1000:1000 -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum $image -c /SHA256SUMS
-if($LASTEXITCODE){throw 'sha256 volume'}
+docker compose config --images
 ```
 
-Dopo tre esiti positivi, confronta il controllo preliminare con il caricamento effettivo. Il singolo ID sintetico serve a invocare il lettore del modello, che fallisce prima di elaborare token. Il tipo KV riguarda la cache, non la quantizzazione dei pesi.
+## Volume di stato e servizio
+
+Il servizio ha una sola porta pubblicata, `http://127.0.0.1:8080/v1`, modello `qwen4`. La UI resta interna. Mantieni un solo client. Basalt riserva 8 token e riceve `--max-context 262152`. Usiamo `--kv int8`, la modalità a otto bit del server. Ha una rappresentazione diversa da `q8_0` di llama.cpp. Il pack non include teste ausiliarie. `--spec 0` e `--suffix-draft 0` disabilitano la speculazione. I profili [chat](chat.json) e [coding agent](coding-agent.json) mantengono i loro budget ordinari. Per i cinque turni valgono i limiti ridotti di [CACHE.md](CACHE.md#turni-di-coding).
+
+Alla prima preparazione crea un volume separato. Se il volume è già pronto verifica solo proprietario e permessi con l’ultimo comando. Le directory di stato non vanno scambiate tra pack.
 
 ```powershell
-$gguf = '/models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf'
-$opts = @('run','--rm','--pull','never','--network','none','--gpus','all','--read-only','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','-v','qwen4-models:/models:ro','--entrypoint','/opt/basalt/bin/basalt',$image)
-docker @opts doctor --model $gguf --max-context 262152 --vision off
-$LASTEXITCODE
-$diag = docker @opts --model $gguf --max-context 262152 --kv nvfp4 --max-new 1 --tokens 1 2>&1
-$exit = $LASTEXITCODE
-"codice=$exit formato_rifiutato=$([bool]($diag -match 'bad magic'))"
+$image = docker compose config --images
+$state = 'qwen4-basalt-kv-q2k-a4cfc94f'
+if ($env:BASALT_Q2K_KV_VOLUME) { $state = $env:BASALT_Q2K_KV_VOLUME }
+if ($state -in (docker volume ls -q)){throw 'volume esistente'}
+docker volume create $state
+if($LASTEXITCODE){throw 'volume'}
+docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "${state}:/state" --entrypoint /usr/bin/install $image -d -m 700 -o 1000 -g 1000 /state/conversations
+if($LASTEXITCODE){throw 'permessi'}
+docker run --rm --pull never --network none --user 1000:1000 -v "${state}:/state:ro" --entrypoint stat $image -c "%a %u:%g" /state/conversations
+if($LASTEXITCODE){throw 'stat'}
 ```
 
-## Come interpretare l’esito
+Verifica `700 1000:1000`. La cartella è privata ma lo stato non è cifrato. Usala solo per il prefisso sintetico. La preparazione usa la soglia `BASALT_KV_WRITE_FROM=260760` nella sola fase con una richiesta raw, prima di ogni chat. Segui [Preparare il prefisso su Basalt](CACHE.md#preparare-il-prefisso-su-basalt) e [Ripristinare su Basalt](CACHE.md#ripristinare-su-basalt), sostituendo il nome del volume, la variabile del volume con `BASALT_Q2K_KV_VOLUME` e il ramo con quello di questo README. Non trasferire file della prova NVFP4. Per il servizio ordinario avvia con la soglia predefinita che impedisce nuovi salvataggi.
 
-La [guida a Qwen4](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md) usa un pack dedicato. Il [convertitore del progetto](https://github.com/jesdga95/basalt/blob/v0.10.0/tools/convert/convert.py) ha anche ingressi GGUF. Una conversione con `--compat-bf16` arrotonda proiezioni e cambia la rappresentazione dei pesi. Non abbiamo convertito né scaricato altri pesi. I risultati NVFP4 di [CACHE.md](CACHE.md) sono di una configurazione diversa.
+```powershell
+$env:BASALT_KV_WRITE_FROM = $null
+docker compose up -d --force-recreate --no-build --pull never llm
+docker compose ps
+$api='http://127.0.0.1:8080'
+$base="$api/v1"
+$id='qwen4'
+$headers=@{Authorization='Bearer '+(Get-Content -Raw -LiteralPath 'api-key.txt').Trim()}
+(Invoke-RestMethod "$api/health" -NoProxy -SkipHttpErrorCheck) | Select-Object status,loaded
+(Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data | Select-Object id,context_length
+```
 
-Prima di qualsiasi altra prova crea un branch dedicato con `git switch -c prova/<motore>-<variante>` dal riferimento adatto. Non modificare la configurazione di `main`. Per il confronto con lo stesso GGUF usa il branch `prova/tandem-q2k-cache-262k` o `prova/llama-cpp-cache-262k`.
+Attendi `loaded=true` e controlla modello e contesto prima della prima generazione. Se il caricamento è rifiutato, non ridurre la finestra per ottenere un risultato. Arresta con `docker compose stop llm`. Per tornare al profilo dei GGUF originali, dopo aver salvato le modifiche usa `git switch prova/llama-cpp-cache-262k` e `docker compose up -d --no-build --pull never llm`.

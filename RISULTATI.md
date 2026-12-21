@@ -1,5 +1,9 @@
 # Qwen4 sulla RTX 5070 Ti · Confronto locale
 
+## Confronto a pesi invariati
+
+[Q2_K.md](Q2_K.md) confronta llama.cpp b13559 e Tandem 0.7.3 statico sui tre GGUF di ggml-org con SHA-256 identici. Cinque turni dopo ripristino in **26,763 s con llama.cpp e 58,223 s con Tandem**. Ultimo turno da 262.000 token di ingresso e 144 di uscita a 41,59 e 25,15 tok/s. Primo prefill da 260.768 token a 225,81 e 262,77 tok/s. Il caso Basalt NVFP4 qui sotto e le altre combinazioni di pesi misurano il profilo completo. La loro differenza non è attribuibile al solo motore.
+
 ## Coding in cinque turni a 262.144 token
 
 **Con il prefisso già su disco llama.cpp ha impiegato 26,763 s e Basalt 58,240 s.** Sulla prima richiesta entrambi hanno usato 260.768 token di cache su 260.800. La quinta ha raggiunto 262.000 token di ingresso e 144 di uscita. Le durate includono il ripristino dello stato e le risposte del modello. L’avvio del servizio è separato.

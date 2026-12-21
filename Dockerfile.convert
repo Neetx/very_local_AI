@@ -1,0 +1,11 @@
+# Stessa release, ambiente Python della build verificata e sorgente del convertitore.
+FROM local-ai/basalt:0.10.0-a4cfc94f
+USER 0:0
+WORKDIR /opt/source
+ADD --checksum=sha256:343d02f70e9120956266c87b5f7c90a5d26002ea5f5a3d7ef143c7bb7f2a0a32 https://codeload.github.com/jesdga95/basalt/tar.gz/a4cfc94f798402d9895a55a68fdd3fafcc6ec429 /tmp/basalt-source.tar.gz
+RUN --network=none tar -xzf /tmp/basalt-source.tar.gz --strip-components=1 \
+    && cmp uv.lock /opt/basalt/uv.lock \
+    && cmp pyproject.toml /opt/basalt/pyproject.toml
+ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+USER 1000:1000
+ENTRYPOINT ["/opt/basalt/.venv/bin/python", "tools/convert/convert.py"]

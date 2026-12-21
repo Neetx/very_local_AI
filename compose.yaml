@@ -18,6 +18,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - weights:/models:ro
+      - state:/state
     secrets:
       - api_key
     tmpfs:
@@ -35,16 +36,21 @@ services:
 
     # 262.144 token utili più gli 8 riservati dal server.
     # L'interfaccia web resta sul loopback interno del container.
-    # Controllo negativo. La build rifiuta il GGUF prima di servire l'API.
+    # La soglia ordinaria supera la finestra. Solo per preparare il
+    # prefisso sintetico si imposta BASALT_KV_WRITE_FROM=260760.
     command: >-
-      --model /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf --alias qwen4
+      /models/pack/Qwen4-35B-A3B-Q2_K-compat.basalt --alias qwen4
       --host 0.0.0.0 --port 8080 --api-key-file /run/secrets/api_key
       --web-host 127.0.0.1 --web-port 8081 --health-loading 503
       --max-context 262152 --max-running 1 --vision off
-      --kv nvfp4 --kv-pool full --ple-io direct --ple-row-cache 32768
+      --kv int8 --kv-pool full --ple-io direct --ple-row-cache 32768
       --prefill auto:8192 --stall-seconds 300
-      --prompt-cache 2 --prompt-cache-every 0 --suffix-draft 0
+      --prompt-cache 2 --prompt-cache-every 0 --suffix-draft 0 --spec 0
       --conversation-cache-mib 0 --conversation-cache-min-free-mib 2560
+      --conversation-cache-dir /state/conversations
+      --conversation-cache-disk-mib 8192 --conversation-cache-disk-queue-mib 3072
+      --conversation-cache-disk-min-tokens ${BASALT_KV_WRITE_FROM:-262153}
+      --conversation-idle-seconds 15
       --reasoning-effort low --reasoning-budget-tokens 2048
       --totals-file none
 
@@ -54,8 +60,11 @@ networks:
       com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
+  state:
+    name: ${BASALT_Q2K_KV_VOLUME:-qwen4-basalt-kv-q2k-a4cfc94f}
+    external: true
   weights:
-    name: qwen4-models
+    name: qwen4-basalt-q2k-compat-a4cfc94f
     external: true
 
 secrets:
