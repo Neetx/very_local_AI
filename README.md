@@ -15,7 +15,7 @@ Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-
 
 ## Finestra piena su WSL con 10 GiB temporanei
 
-**262.000 token di input e 144 di output confermati dal server.** Su `prova/magnitude-q2k-wsl10` il 21 dicembre 2026 la VM vedeva 9,71 GiB. Compose limita il servizio a 8,5 GiB di RAM più 1,5 GiB di swap e una quota di 8 CPU. Magnitude 0.3.47 ha budget di 3 GiB di RAM e 14 GiB di VRAM, come su `prova/magnitude-q2k-3g`. Sono rimasti invariati Qwen4 Q2_K, RTX 5070 Ti, profilo, temperatura e finestra da 262.144 token. Su WSL predefinito usa il branch `prova/magnitude-q2k-3g`.
+**262.000 token di input e 144 di output confermati dal server.** Su `prova/magnitude-q2k-wsl10` il 21 dicembre 2026 la VM vedeva 9,71 GiB. Compose limita il servizio a 8,5 GiB di RAM più 1,5 GiB di swap e una quota di 8 CPU. Magnitude 0.3.47 ha budget di 3 GiB di RAM e 14 GiB di VRAM, come nella prova storica `cb21d48`. Sono rimasti invariati Qwen4 Q2_K, RTX 5070 Ti, profilo, temperatura e finestra da 262.144 token. Su WSL predefinito consulta il README di `prova/basalt-cache-262k`.
 
 | Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -30,7 +30,7 @@ Il TTFT interno era 58,91 e 170,58 s. Quello misurato dal client è cresciuto di
 
 **Controlli.** Caricando il modello, la calibrazione da 1.088 token ha prodotto 144 token a 31,10 tok/s con lettura a 180,9 tok/s. TTFT di 59,73 s incluso il caricamento, 6,07 s interni. La richiesta da 16.316 token prima delle due prove lunghe ha impiegato 10,39 s al primo frammento, 12,83 s al testo visibile e 14,94 s in totale. Le due velocità non sono state registrate in quel passaggio. Ripetendo il controllo dopo le prove lunghe si sono misurati 3.226,5 tok/s in lettura, 18,38 tok/s in generazione, 5,20 s al primo frammento, 9,09 s al testo e 12,99 s complessivi. Entrambi i controlli hanno generato 144 token e recuperato i tre codici senza cache.
 
-**Confronto con WSL predefinito.** Sul branch `prova/magnitude-q2k-3g`, con 7,71 GiB visibili nella VM e 6,5 GiB più 1 GiB di swap per il servizio, le due prove a caldo hanno dato questi risultati.
+**Confronto con WSL predefinito.** Nella prova storica `cb21d48`, con 7,71 GiB visibili nella VM e 6,5 GiB più 1 GiB di swap per il servizio, le due prove a caldo hanno dato questi risultati.
 
 | Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -50,14 +50,14 @@ Controlla `docker ps` e `wsl --list --running`. Salva prima il lavoro nelle altr
 memory=10GB
 ```
 
-Per ripristinare il PC ferma il servizio, Docker Desktop e WSL. Ripristina la configurazione originale di WSL o elimina esclusivamente il file appena creato per la prova se non è stato modificato. Esegui `git switch prova/magnitude-q2k-3g`, `docker desktop start` e `docker compose up -d --force-recreate --pull never llm`. Questi due branch condividono la stessa configurazione privata. La VM di partenza aveva 8.278.261.760 byte visibili a Linux.
+Per ripristinare il PC ferma il servizio, Docker Desktop e WSL. Ripristina la configurazione originale di WSL o elimina esclusivamente il file appena creato per la prova se non è stato modificato. Riavvia Docker con `docker desktop start` e scegli un ramo per WSL standard. Per tornare al riferimento usa `git switch main` e `docker compose up -d` con i pesi e la chiave di quel ramo. La VM di partenza aveva 8.278.261.760 byte visibili a Linux.
 
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
 - Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-wsl10` e segui i passi sotto.
-- Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
+- Per tornare al riferimento llama.cpp usa `git switch main`, poi `docker compose up -d`. Per le altre configurazioni consulta la sezione sulle prove a finestra piena del README di `main`.
 - Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
 ## Profili per chat e coding agent
@@ -126,7 +126,7 @@ $config.network.apiKey = [Convert]::ToHexString([Security.Cryptography.RandomNum
 New-Item -Path .\.env.magnitude.json -ItemType File -Value ($config | ConvertTo-Json -Depth 8) | Out-Null
 ```
 
-**Se hai già una copia di un'altra prova Magnitude**, controlla le differenze tra i due file pubblici con `git diff prova/magnitude-q2k HEAD -- magnitude.json`. Se nella copia privata avevi personalizzato altri campi riportali a mano nel nuovo profilo. Git lascia invariato il secret. Per applicare la configurazione di questo branch conservando la chiave esegui in PowerShell, con il servizio fermo,
+**Se hai già una copia di un'altra prova Magnitude**, controlla le differenze tra i due file pubblici con `git diff fa110a5 HEAD -- magnitude.json`. Se nella copia privata avevi personalizzato altri campi riportali a mano nel nuovo profilo. Git lascia invariato il secret. Per applicare la configurazione di questo branch conservando la chiave esegui in PowerShell, con il servizio fermo,
 
 ```powershell
 docker compose stop llm
@@ -287,7 +287,7 @@ $tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_secon
 
 Per confrontare le richieste controlla che `prompt_n` corrisponda al conteggio iniziale, che i token in cache siano zero e che la prima riga sia esatta. La lettura e la generazione sono le velocità riportate dal motore. Il TTFT misurato dal client può includere anche il caricamento del modello se è rimasto inattivo per almeno tre minuti.
 
-## Dati storici del branch `prova/magnitude-q2k` sulla RTX 5070 Ti
+## Dati storici del commit `fa110a5` sulla RTX 5070 Ti
 
 Il 21 dicembre 2026 la macchina aveva un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe, RTX 5070 Ti 16 GB e driver 610.88. Windows 11 Pro con Docker Desktop 4.103.0 e WSL 2 lasciava alla VM 7,71 GiB di RAM. Magnitude ha identificato `qwen4exp`, Q2_K, CUDA e 262.144 token. L'analisi di Magnitude stimava 180 esperti su 256 nella cache GPU. La tabella riporta invece **misure delle risposte HTTP**.
 
@@ -306,7 +306,7 @@ I [tempi di Magnitude](https://github.com/magnitudedev/magnitude/blob/174521b494
 
 Verificati HTTP 401 senza chiave, risposta autenticata, streaming fino a `[DONE]` e arresto con `finish_reason: length` a 8 token. Con `thinking_budget_tokens: 32` il modello ha sbagliato un calcolo risolto con il profilo chat. La risposta distingue ragionamento e testo finale, ma non espone un conteggio separato dei token di ragionamento. Non sono stati verificati con una risposta completa i massimi di 8.192 e 32.768.
 
-**Confronto.** Con gli stessi pesi e la stessa finestra, su `prova/llama-cpp-q2k-profili` la chat ha generato 28,5 tok/s e la correzione 44,1. Su `prova/tandem-q2k-statico` la chat ha generato 31,6–32,5 tok/s e la correzione 43,8–45,5. Su `prova/tandem-q2k-idle` abbiamo osservato 42,0 e 43,6 tok/s. Campionamento, stato delle cache e testi prodotti sono variabili. I singoli risultati non costituiscono medie.
+**Confronto.** Con gli stessi pesi e la stessa finestra, nella prova `f46c5bb` la chat ha generato 28,5 tok/s e la correzione 44,1. Nella prova `0018dd4` la chat ha generato 31,6–32,5 tok/s e la correzione 43,8–45,5. Nella prova `ad0c6f5` abbiamo osservato 42,0 e 43,6 tok/s. Campionamento, stato delle cache e testi prodotti sono variabili. I singoli risultati non costituiscono medie.
 
 Sul registro sintetico qui sotto, a server già caricato, Magnitude ha restituito il primo frammento di testo o ragionamento dopo **4,90 s** e la risposta visibile dopo 5,42 s. Tandem a ripartizione fissa ha impiegato 48,32 e 48,60 s. Entrambi hanno restituito il codice esatto. Il testo ripetitivo favorisce il riuso e non rappresenta una base di codice reale. Il recupero su questo esempio non misura la qualità su 262.144 token. Per ripetere la verifica del contenuto nella stessa sessione PowerShell usa i comandi seguenti. Per misurare il primo frammento serve lo streaming.
 
