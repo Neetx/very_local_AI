@@ -1,27 +1,22 @@
 # Istruzioni per gli agenti
 
-## Un branch per ogni prova
+## Scopo e branch
 
-- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Conserva i branch precedenti e lascia `main` come riferimento funzionante. Non unire le prove in `main` senza richiesta.
-- Registra nel branch la configurazione effettiva, i comandi riproducibili, i risultati e i limiti. Più controlli della medesima configurazione, come chat e coding agent con parametri per richiesta, appartengono alla stessa prova. Una nuova variante di tuning richiede un altro branch.
-- Controlla la corrispondenza tra branch, immagine e servizio attivo. Git non cambia il container in esecuzione. Per ripristinare il riferimento usa `git switch main` e `docker compose up -d` dopo aver salvato le modifiche della prova.
+- La macchina di riferimento è Windows 11 con RTX 5070 Ti da 16 GB, Ryzen 5 3600 e 16 GB di RAM. Mantieni Docker Desktop con WSL 2 e container Linux. Non modificare la memoria di WSL o il sistema host senza autorizzazione. L'eventuale aumento a 10 GiB per queste prove è temporaneo.
+- Solo prove con almeno 262.144 token utili di contesto. Un ramo `prova/<motore>-<variante>-262k` per ogni configurazione nuova. Prima usa `git status --short --branch`. Non toccare `main` né cancellare branch senza richiesta. Un cambio di branch non cambia il server in esecuzione.
+- Un servizio `llm`, uno slot di testo, GPU NVIDIA, alias `qwen4`, API OpenAI `http://127.0.0.1:8080/v1`. Mantieni in [compose.yaml](compose.yaml) la configurazione reale, in [Dockerfile](Dockerfile) la build e nel [README](README.md) i comandi PowerShell e Docker riproducibili senza wrapper. Mantieni [chat.json](chat.json) e [coding-agent.json](coding-agent.json) coerenti con il motore.
+- La chat usa reasoning low con budget 2.048 e uscita totale 8.192. Il coding usa high con budget 8.192 e uscita totale 32.768. I budget sono inclusi nell'uscita. Il test di saturazione usa invece 262.000 token di ingresso formattato e fino a 144 di uscita, low e 48 di ragionamento, per confrontarsi con la prova Magnitude.
 
-## Contratto del servizio
+## Sicurezza
 
-- Mantieni un solo servizio Compose (`llm`), la GPU NVIDIA, il modello `qwen4` e la base URL `http://127.0.0.1:8080/v1`. La macchina di riferimento ha 16 GB di VRAM e 16 GB di RAM. Parti da un solo slot, 262.144 token totali e solo testo.
-- `compose.yaml` contiene la configurazione effettiva. `README.md` deve permettere di riprodurla a mano da PowerShell. Mantieni comandi Docker standard. Non introdurre script di avvio, installatori personalizzati, proxy o wrapper.
-- Su Windows usa Docker Desktop con WSL 2 e container Linux. Se il backend segnala `WslVirtualMachinePlatformNotEnabled` dopo l'installazione di WSL, controlla il riavvio pendente. Lascia all'utente riavvio e accettazione dei contratti.
+- Solo binding locale, autenticazione con Docker secret, UID non privilegiato, root e pesi in sola lettura. Non esporre UI amministrative. Evita download automatici del server, strumenti attivi, shell e MCP. Non eseguire le azioni generate.
+- Non stampare o versionare chiavi, configurazioni private, log, dump, prompt privati, risposte integrali, ragionamento o pesi. Non eliminare né sovrascrivere copie in `models` o volumi. Mantieni i nomi dei volumi separati tra le prove e un contesto di build che escluda i dati.
+- Usa il pack NVFP4 di `jesdga` nel volume `qwen4-basalt-nvfp4`. Verifica la firma Minisign del manifest di release, la corrispondenza di commit e hash Linux x64, la base CUDA, uv e il lockfile. Basalt riserva otto token interni. Mantieni `--max-context 262152` per renderne utilizzabili 262.144.
+- Verifica upstream Qwen e aggiornamento della testa MTP, modello derivato, eventuale calibrazione, metadati LFS e tutti gli hash prima del caricamento. I digest verificano l'identità dei file pubblicati, non certificano la conversione. Se una verifica fallisce fermati indicando il file. Chiedi prima di adottare altri fork, motori o pesi.
 
-## Sicurezza e dati locali
+## Controlli
 
-- Conserva il binding a `127.0.0.1`, l'autenticazione tramite secret, l'utente senza privilegi, il filesystem e il volume dei pesi in sola lettura. Non attivare strumenti, MCP, accesso alla shell o download automatici del server.
-- Non stampare o versionare `api-key.txt`, richieste private, dump, log, GGUF o credenziali. Il volume esterno `qwen4-models` e la cartella `models` possono contenere copie da 26 GiB. Non sovrascriverle o cancellarle per risolvere un errore di avvio.
-- Per gli aggiornamenti controlla il repository di origine Qwen, `.src_sha`, conversione di ggml-org, calibrazione e hash LFS dei tre file. Per il server controlla tag, digest dell'indice GHCR, piattaforma `linux/amd64`, commit e provenienza della build ufficiale. Chiedi prima di adottare fork, pesi derivati da fonti diverse o motori sperimentali.
-- Mantieni allineati revisione del download, [SHA256SUMS](SHA256SUMS), primo file GGUF e documentazione. A un controllo fallito interrompi l'avvio e segnala il file interessato.
-
-## Verifiche prima della consegna
-
-1. Esegui `docker compose config --quiet`, `docker compose config --images` e `git diff --check`. Controlla `git status --short`. Verifica gli argomenti contro la revisione fissata di llama.cpp.
-2. Con il motore attivo segui il [README](README.md) per controllare GPU e SHA-256 nel volume. Se i file sono già stati scaricati su Windows usa l'opzione A. Evita un secondo download.
-3. Controlla `docker compose ps`, `/health`, `/v1/models` e una risposta di `/v1/chat/completions` con autenticazione. Verifica che la stessa POST senza chiave riceva HTTP 401. Nei log controlla offload CUDA e dimensione dello slot.
-4. Distingui sempre validazione statica, avvio, risposta breve e prova con contesto quasi pieno. Per le misure riporta versione, quantizzazione, token effettivi di input e output, velocità del prompt e velocità di generazione. Se il motore è fermo, indica il blocco e le verifiche ancora da fare.
+1. Esegui `docker compose config --quiet`, `docker compose config --images`, `git diff --check` e `git status --short --branch`. Controlla GPU, CLI, revisione dell'immagine, [SHA256SUMS](SHA256SUMS) nel volume e che il contesto effettivo sia quello richiesto.
+2. Verifica `docker compose ps`, `/health`, `/v1/models` autenticato e che la stessa POST a `/v1/chat/completions` senza chiave restituisca 401. Le prove di generazione devono usare solo il contesto richiesto. Non sostituire una richiesta lunga fallita con una breve.
+3. Controlla pressione su Windows e WSL, swap, GPU, `memory.events` del servizio. Ferma il solo servizio se la VM entra in stallo. Distingui sempre avvio, dimensione configurata e prova riuscita. Riporta token letti davvero, cache, velocità di lettura e generazione, primo frammento, primo testo, tempo totale e recupero dei tre codici. Registra eventuali errori o prove incomplete.
+4. Se la prova non funziona, salva configurazione e risultati nel ramo della prova e torna a un servizio funzionante. Ripristina WSL dopo ogni collaudo temporaneo. Verifica nuovamente servizio, branch e URL. Il ramo storico `prova/magnitude-q2k-wsl10` richiede la VM maggiorata e usa un contratto API differente.
