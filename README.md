@@ -9,13 +9,19 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-## Esito della variante WSL
+## Esito della variante con cache per frequenza
 
-**Prova diagnostica in `prova/tandem-q2k-wsl`.** Il ramo parte da `prova/tandem-q2k`. Con `--batch-size 512`, `--ubatch-size 256` e margine GPU 768 MiB la cache sale a 7.360 MiB su 12.480 MiB. Si vorrebbero tenere i restanti 5.120 MiB in un blocco di RAM con [`LLAMA_MOE_ARENA_MIB=auto`](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md).
+Su `prova/tandem-q2k-freq`, `--batch-size 512`, `--ubatch-size 256` e margine 768 MiB restano come nella variante `prova/tandem-q2k-wsl`. Lì Tandem ha rifiutato il blocco di RAM per gli esperti, perché non ha riconosciuto una mappatura dal file. Qui `LLAMA_MOE_VRAM_FREQ=auto` consente di conservare gli esperti più frequenti. A 262.144 token e Q2_K, la build v0.7.3 `b0-24fcb784` ha caricato lo slot CUDA in 10,9 s.
 
-L'avvio isolato senza chiave e senza rete ha confermato 41/41 strati affidati a CUDA, uno slot da 262.144 e il rifiuto del blocco di RAM. Tandem segnala che `blk.0.ffn_up_exps.weight` non risulta mappato da un file. Il caricamento prosegue senza questa ottimizzazione. Prova interrotta a questo punto. Nessuna misura API attribuita a questa variante. La sezione risultati più sotto riguarda il branch di partenza.
+| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+|---|---:|---:|---:|---:|---:|
+| Chat | 87 (0) | 228 | 8,9 | 3,8 | 69,11 s |
+| Richiesta di `read_file` | 262 (0) | 28 | 51,1 | 4,2 | 11,79 s |
+| Correzione | 330 (289) | 204 | 16,8 | 7,6 | 29,29 s |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-wsl` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+La chat ha risposto con le 11:30 e l'agente ha richiesto il file corretto, proposto un ciclo che conserva lo zero e due assert validi. Verificati `/health`, modelli, HTTP 401, streaming, budget di ragionamento a 32 e limite totale a 8 token. Si osservano ancora molte letture. Per l'uso quotidiano è preferibile `prova/llama-cpp-q2k-profili` a questa variante.
+
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-freq` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
@@ -171,7 +177,7 @@ Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi m
 ```powershell
 $cfg = docker compose config --format json | ConvertFrom-Json
 $paramsT = [string[]]$cfg.services.llm.command
-docker run --rm --pull never --network none --gpus all -e LLAMA_MOE_ARENA_MIB=auto --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
+docker run --rm --pull never --network none --gpus all -e LLAMA_MOE_VRAM_FREQ=auto --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
 ### Risultati del branch iniziale `prova/tandem-q2k` del 21 dicembre 2026

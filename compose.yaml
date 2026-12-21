@@ -18,8 +18,8 @@ services:
       - /tmp:rw,nosuid,nodev,size=256m,mode=1777
     environment:
       HOME: /tmp
-      # Tieni in RAM gli esperti che non trovano posto nella cache GPU.
-      LLAMA_MOE_ARENA_MIB: auto
+      # Privilegia gli esperti più frequenti quando la RAM scarseggia.
+      LLAMA_MOE_VRAM_FREQ: auto
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
