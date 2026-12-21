@@ -1,6 +1,6 @@
 # Qwen4 sulla RTX 5070 Ti
 
-Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
+Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. La configurazione riserva a un solo client una finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
 | Impostazione del client OpenAI | Valore |
 |---|---|
@@ -13,9 +13,21 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 ## Un branch per ogni prova
 
-`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`.
+`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per una nuova prova a finestra piena puoi usare `git switch -c prova/llama-cpp-variante-262k`. La prova iniziale è nel commit `a636019`.
 
 Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+
+### Prove a finestra piena
+
+Il contesto configurato di llama.cpp in questo branch è di 262.144 token. Le misure a finestra piena con 262.000 token di input e 144 di output sono documentate separatamente. Leggi il README del branch prima di passare al servizio corrispondente, ad esempio con `git show prova/basalt-cache-262k:README.md`.
+
+- `prova/basalt-cache-262k` usa il pack NVFP4 di Basalt su WSL standard. Il primo test completo è durato 158,05 s.
+- `prova/basalt-nvfp4-262k` è il controllo senza riuso dello stato durante il ragionamento. Ha impiegato 341,81 s.
+- `prova/tandem-batch-262k` usa Unsloth UD-Q4_K_XL, testa MTP Q8_0 separata e batch di 8.192 su WSL standard.
+- `prova/tandem-udq4-mtp-batch-262k` richiede WSL temporaneamente a 10 GiB.
+- `prova/magnitude-q2k-wsl10` richiede WSL temporaneamente a 10 GiB, una chiave separata e il percorso API specifico di Magnitude.
+
+Le prove fallite di Tandem con batch automatico restano nella cronologia ai commit `2c30063` e `9961e15`. Evita di avviarle sulla macchina di riferimento.
 
 ## 1. Prima installazione
 
