@@ -9,13 +9,15 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-## Esito della variante WSL
+## Variante diagnostica ad alto consumo di memoria
 
-**Prova diagnostica in `prova/tandem-q2k-wsl`.** Il ramo parte da `prova/tandem-q2k`. Con `--batch-size 512`, `--ubatch-size 256` e margine GPU 768 MiB la cache sale a 7.360 MiB su 12.480 MiB. Si vorrebbero tenere i restanti 5.120 MiB in un blocco di RAM con [`LLAMA_MOE_ARENA_MIB=auto`](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md).
+**Non raccomandata per l'uso quotidiano.** Su questa macchina usa `git switch prova/tandem-q2k-statico` e `docker compose up -d --no-build` per tornare alla ripartizione fissa.
 
-L'avvio isolato senza chiave e senza rete ha confermato 41/41 strati affidati a CUDA, uno slot da 262.144 e il rifiuto del blocco di RAM. Tandem segnala che `blk.0.ffn_up_exps.weight` non risulta mappato da un file. Il caricamento prosegue senza questa ottimizzazione. Prova interrotta a questo punto. Nessuna misura API attribuita a questa variante. La sezione risultati più sotto riguarda il branch di partenza.
+Rispetto a `prova/tandem-q2k-wsl` questo branch cambia solo `--lazy-mode off`. Con questa modifica il server v0.7.3 `b0-24fcb784` riesce ad attivare il blocco di appoggio in RAM degli esperti. Nel caricamento diagnostico 41/41 strati sono affidati a CUDA, con 7.360 MiB di cache GPU, 4.203 posti necessari in RAM e 3.725 disponibili. Il precaricamento completo viene quindi saltato. Il comportamento è compatibile con le [regioni di memoria per la lettura su richiesta](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/src/llama-mmap.cpp#L728-L749) e con la [ricerca di un'unica mappatura per tensore](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/src/llama-moe-cache.cpp#L1069-L1105). Il test non dimostra l'esatta causa interna.
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-wsl` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+Verificati `/health`, modelli, POST anonima 401 e slot da 262.144 token. Con Q2_K la chat ha dato l'orario corretto (87 token di input, 173 generati, 4,8 e 5,3 tok/s, 50,34 s). L'agente ha richiesto il file atteso (262 token di input, 28 generati, 16,3 e 5,0 tok/s, 21,68 s). Durante la risposta successiva Windows ha raggiunto il 98% di memoria impegnata su quella impegnabile. La prova è stata fermata, con HTTP 503 per la richiesta in corso. Il rilascio del container ha riportato il margine di memoria virtuale a circa 12,5 GiB. La sezione risultati più sotto riguarda la prova iniziale con cache automatica.
+
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-mmap` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
@@ -166,7 +168,7 @@ Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker co
 
 Sul PC di riferimento Windows 11 Pro usa un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB con driver 610.88. La VM di Docker vede 7,71 GiB di RAM. La prova usa WSL 3.0.5 in modalità WSL 2, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1.
 
-Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria con caricamento su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 262.144 token occupa circa 2,66 GiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 768` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
+Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria senza la gestione separata delle letture su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 262.144 token occupa circa 2,66 GiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 768` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
 
 ```powershell
 $cfg = docker compose config --format json | ConvertFrom-Json
