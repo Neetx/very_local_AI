@@ -1,6 +1,10 @@
 # Qwen4 su Tandem con Unsloth e MTP a 262.144 token
 
-Branch `prova/tandem-batch-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
+**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+
+Tandem 0.7.3 con MTP ha generato 26,17 tok/s in chat e 30,60 nella correzione. A 16.316 e 131.072 token ha trovato i tre codici con il primo token dopo 16,67 e 114,07 s. Il risultato a finestra piena qui sotto usa la stessa configurazione.
+
+Branch `prova/tandem-mtp-confronto-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
 
 ## Cosa misuriamo
 
@@ -9,7 +13,7 @@ Branch `prova/tandem-batch-262k`. La prova usa Windows, Docker Desktop, WSL 2, u
 | Variante | Input nuovo | Output | Lettura | Generazione | Primo frammento | Testo visibile | Totale |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Questo ramo, WSL standard | 262.000 | 144 | 1.011,3 tok/s | **17,40 tok/s** | 259,25 s | 263,52 s | 267,46 s |
-| `prova/tandem-udq4-mtp-batch-262k`, WSL a 10 GiB | 262.000 | 144 | 1.014,0 tok/s | 16,64 tok/s | 258,52 s | 262,97 s | 267,12 s |
+| `a7ebfbf`, WSL a 10 GiB | 262.000 | 144 | 1.014,0 tok/s | 16,64 tok/s | 258,52 s | 262,97 s | 267,12 s |
 
 I tre file hanno superato la verifica SHA-256. Controllati il caricamento della testa, un solo slot da 262.144, `/health` e `/v1/models` 200, modello `qwen4` e rifiuto della POST senza chiave con HTTP 401. Entrambe le prove hanno elaborato l'intero input con zero token riusati e recuperato i tre codici esatti nella prima riga. Ricevuti `[DONE]` e `finish_reason=length`. Il limite breve tronca la spiegazione dopo i codici. Il motore ha accettato 80 delle 124 proposte MTP in ogni prova, circa il 64,5%. Il conteggio separato del ragionamento non è disponibile.
 
@@ -38,7 +42,7 @@ Le due varianti con batch automatico hanno esaurito la memoria durante la lettur
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/tandem-batch-262k
+git switch prova/tandem-mtp-confronto-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
