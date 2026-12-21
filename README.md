@@ -2,7 +2,7 @@
 
 Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-3g` |
+| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k-wsl10` |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/inference/v1` |
 | Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
@@ -13,26 +13,50 @@ Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/ma
 
 Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-agent) e al [test](#4-verifica-chat-e-coding-agent). Per ripetere l'installazione usa PowerShell 7.4 o superiore nella cartella del repository.
 
-## Quanto contesto regge con WSL alle impostazioni originali
+## Finestra piena su WSL con 10 GiB temporanei
 
-**128k riusciti, 262k falliti.** Il 21 dicembre 2026 su `prova/magnitude-q2k-3g` Magnitude 0.3.47 ha usato Qwen4 Q2_K con finestra da 262.144, budget di 3 GiB RAM e 14 GiB VRAM. Docker ha imposto al servizio 6,5 GiB di RAM, fino a 1 GiB di swap e una quota di 8 CPU. WSL disponeva di 7,71 GiB. La GPU è la 5070 Ti da 16 GB. Le righe seguenti sono misure singole in sequenza sul modello caldo. Ogni input è stato letto per intero senza cache.
+**262.000 token di input e 144 di output confermati dal server.** Su `prova/magnitude-q2k-wsl10` il 21 dicembre 2026 la VM vedeva 9,71 GiB. Compose limita il servizio a 8,5 GiB di RAM più 1,5 GiB di swap e una quota di 8 CPU. Magnitude 0.3.47 ha budget di 3 GiB di RAM e 14 GiB di VRAM, come su `prova/magnitude-q2k-3g`. Sono rimasti invariati Qwen4 Q2_K, RTX 5070 Ti, profilo, temperatura e finestra da 262.144 token. Su WSL predefinito usa il branch `prova/magnitude-q2k-3g`.
+
+| Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 131.072 | 144 | 2.234,7 | 14,24 | 58,96 s | 62,87 s | 68,98 s | 3/3 |
+| 262.000 | 144 | 1.541,4 | 9,49 | 170,62 s | 178,77 s | 185,70 s | 3/3 |
+
+Una richiesta per taglia in sequenza a modello caldo. Con `cache_prompt=false`, `usage.prompt_tokens` e `timings.prompt_n` corrispondono al conteggio preventivo. Zero token in cache. Il flusso ha raggiunto `[DONE]` e `finish_reason=length` dopo i 144 token previsti, ragionamento incluso. La prima riga riportava esattamente i tre codici richiesti. Il limite breve ha troncato la spiegazione successiva.
+
+Il TTFT interno era 58,91 e 170,58 s. Quello misurato dal client è cresciuto di **2,89 volte**. La velocità di lettura è scesa del 31% e quella di generazione del 33%. La finestra piena ha lasciato **solo 144 token** per il turno. Per il coding agent con 32.768 token di risposta riservati il limite teorico di input è 229.376 token, compresi template e strumenti. Non abbiamo misurato una risposta lunga a quel limite.
+
+**Margine di memoria.** Il container ha raggiunto il limite di 8,5 GiB con `oom_kill 0`. Durante la prova da 262k si sono osservati circa 822 MiB di swap del container e appena 246 MiB di RAM libera su Windows in un campione. Una finestra piena può essere utile per un'elaborazione occasionale. Un'unica esecuzione non garantisce stabilità o qualità nel lavoro quotidiano.
+
+**Controlli.** Caricando il modello, la calibrazione da 1.088 token ha prodotto 144 token a 31,10 tok/s con lettura a 180,9 tok/s. TTFT di 59,73 s incluso il caricamento, 6,07 s interni. La richiesta da 16.316 token prima delle due prove lunghe ha impiegato 10,39 s al primo frammento, 12,83 s al testo visibile e 14,94 s in totale. Le due velocità non sono state registrate in quel passaggio. Ripetendo il controllo dopo le prove lunghe si sono misurati 3.226,5 tok/s in lettura, 18,38 tok/s in generazione, 5,20 s al primo frammento, 9,09 s al testo e 12,99 s complessivi. Entrambi i controlli hanno generato 144 token e recuperato i tre codici senza cache.
+
+**Confronto con WSL predefinito.** Sul branch `prova/magnitude-q2k-3g`, con 7,71 GiB visibili nella VM e 6,5 GiB più 1 GiB di swap per il servizio, le due prove a caldo hanno dato questi risultati.
 
 | Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 16.316 | 144 | 3.063,0 | 28,82 | 5,40 s | 8,05 s | 10,34 s | 3/3 |
 | 131.072 | 144 | 2.261,9 | 10,30 | 58,88 s | 64,32 s | 72,61 s | 3/3 |
 
-I tre codici sono comparsi esattamente nella prima riga nell'ordine corretto. Il limite di 144 token include il ragionamento e ha interrotto l'elenco successivo con `finish_reason=length`. La calibrazione iniziale da 1.088 token con caricamento del modello ha richiesto 60,03 s per il primo frammento, di cui 5,22 s misurati dal motore, e 64,52 s totali. Lettura a 214,4 tok/s e generazione di 144 token a 31,49 tok/s.
+Con 262.000 token conteggiati il flusso di quel branch si è interrotto per memoria esaurita dopo 41,05 s senza primo token. I 41,05 s misurano il tempo al guasto.
 
-Il contatore locale ha poi verificato **262.000 token di input**. Il flusso si è chiuso dopo **41,05 s** senza primo token, dati di utilizzo o evento finale. Il container ha raggiunto 6,5 GiB, `memory.events` ha registrato `oom_kill 1` e Docker ha segnalato `OOMKilled=true` pur mostrando il servizio come sano. Non usare il tempo al guasto come TTFT. Non possiamo confermare quanti token abbia letto il modello prima del guasto.
+## Riprodurre la VM temporanea
 
-**Uso pratico.** Una richiesta riuscita a 128k non garantisce stabilità per sessioni lunghe. Tieni il contesto più corto possibile e compatta la cronologia prima di avvicinarti a questa soglia. Usa i profili standard per il lavoro reale. A 262.000 token restano solo 144 token per tutta l'uscita. I tentativi con budget diversi sono conservati nei branch `prova/magnitude-q2k-contesto`, `prova/magnitude-q2k-limiti` e `prova/magnitude-q2k-swap`.
+Questa variante richiede **WSL 2 con limite di 10 GiB**. Il limite è globale per le distribuzioni WSL. Segui la [documentazione Microsoft su .wslconfig](https://learn.microsoft.com/it-it/windows/wsl/wsl-config). Sul PC di prova non c'era alcun file `%USERPROFILE%\.wslconfig` e l'unica distribuzione attiva era Docker Desktop. Se hai un file preesistente, mantieni le altre impostazioni e annota il valore originale di `memory` prima di modificarlo. Non sostituire né eliminare il file esistente.
+
+Controlla `docker ps` e `wsl --list --running`. Salva prima il lavoro nelle altre distribuzioni. Quando gli altri servizi sono fermi, esegui `docker desktop stop` e `wsl --shutdown`. Imposta in `%USERPROFILE%\.wslconfig` queste due righe, quindi avvia `docker desktop start` e verifica `docker info --format '{{.MemTotal}}'`. Il valore locale era 10.429.931.520 byte. Verifica anche lo spazio disponibile in Windows per il file di paging.
+
+```ini
+[wsl2]
+memory=10GB
+```
+
+Per ripristinare il PC ferma il servizio, Docker Desktop e WSL. Ripristina la configurazione originale di WSL o elimina esclusivamente il file appena creato per la prova se non è stato modificato. Esegui `git switch prova/magnitude-q2k-3g`, `docker desktop start` e `docker compose up -d --force-recreate --pull never llm`. Questi due branch condividono la stessa configurazione privata. La VM di partenza aveva 8.278.261.760 byte visibili a Linux.
 
 ## Un branch per ogni prova
 
 Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
 
-- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-3g` e segui i passi sotto.
+- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k-wsl10` e segui i passi sotto.
 - Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-q2k-profili`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
 - Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
 
@@ -256,8 +280,8 @@ try {
 } finally { $client.Dispose() }
 if ($linea -ne 'data: [DONE]' -or !$uso -or !$tempi) { throw 'Misura incompleta' }
 "TTFT $primo ms, testo $visibile ms, totale $($cronometro.ElapsedMilliseconds) ms, fine $fine"
-$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details
-$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms
+$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details | Format-List
+$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms | Format-List
 ($risposta.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
 ```
 

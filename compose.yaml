@@ -3,10 +3,10 @@ services:
     image: magnitudedev/magnitude:0.3.47@sha256:213bb8af9e7114158fd7649f09de7248e9bb86e9d585ee5685bace4f691e43bb
     platform: linux/amd64
     gpus: all
-    # Lascia spazio al backend Docker nella VM WSL da 7,71 GiB.
-    # Fino a 1 GiB di swap oltre a 6,5 GiB di RAM.
-    mem_limit: 6656m
-    memswap_limit: 7680m
+    # Lascia spazio al backend Docker nella VM WSL temporanea da 9,71 GiB.
+    # Fino a 1,5 GiB di swap oltre a 8,5 GiB di RAM.
+    mem_limit: 8704m
+    memswap_limit: 10240m
     cpus: '8.0'
     user: "1000:1000"
     read_only: true
