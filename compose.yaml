@@ -1,10 +1,12 @@
 services:
   llm:
-    # Build locale. Il Dockerfile fissa revisione, archivio e basi NVIDIA.
     build: .
     image: local-ai/tandem-server:0.7.3-24fcb784-sm120
     pull_policy: never
+    platform: linux/amd64
     gpus: all
+    mem_limit: 6656m
+    memswap_limit: 7680m
     stop_grace_period: 90s
     ports:
       - "127.0.0.1:8080:8080"
@@ -22,20 +24,18 @@ services:
     security_opt:
       - no-new-privileges:true
 
-    # Un solo slot. Il client può aumentare i budget per il coding agent.
+    # tandem-server calcola la cache MoE, i batch e i parametri della testa MTP.
+    # Il piano va verificato con --tandem-plan prima dell'avvio.
     command: >-
-      --model /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
+      --model /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      -md /models/mtp-Qwen4-35B-A3B-Q8_0.gguf
       --alias qwen4
       --host 0.0.0.0 --port 8080
       --api-key-file /run/secrets/api_key
       --offline --cors-origins localhost --no-ui --no-slots
-      --parallel 1 --ctx-size 262144
-      --sleep-idle-seconds 180
+      --parallel 1 --ctx-size 262144 --no-context-shift
       --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
-      --load-mode mmap --lazy-mode on
-      --n-cpu-moe 17 --spec-type none
-      --batch-size 512 --ubatch-size 128
-      --cache-ram 0 --no-cache-idle-slots --ctx-checkpoints 2
+      --load-mode mmap --lazy-mode auto --cache-ram 0
       --threads 6
       --jinja --reasoning auto --reasoning-format deepseek
       --reasoning-effort low --reasoning-budget 2048 --n-predict 8192
@@ -43,7 +43,7 @@ services:
 
 volumes:
   weights:
-    name: qwen4-models
+    name: qwen4-tandem-udq4-mtp
     external: true
 
 secrets:
