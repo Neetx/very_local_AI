@@ -2,6 +2,8 @@
 
 Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. La configurazione riserva a un solo client una finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
+**[Classifica locale di Basalt, Magnitude, Tandem e llama.cpp](RISULTATI.md)** · Il miglior tempo totale misurato è di **141,00 s** con Basalt NVFP4 per 262.000 token di input e 144 di output. Con llama.cpp Q2_K abbiamo misurato 43,3 tok/s nella chat diretta e 44,1 tok/s nella correzione breve. La sua prestazione a finestra piena resta da misurare.
+
 | Impostazione del client OpenAI | Valore |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/v1` |
@@ -15,19 +17,7 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 `main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per una nuova prova a finestra piena puoi usare `git switch -c prova/llama-cpp-variante-262k`. La prova iniziale è nel commit `a636019`.
 
-Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
-
-### Prove a finestra piena
-
-Il contesto configurato di llama.cpp in questo branch è di 262.144 token. Le misure a finestra piena con 262.000 token di input e 144 di output sono documentate separatamente. Leggi il README del branch prima di passare al servizio corrispondente, ad esempio con `git show prova/basalt-cache-262k:README.md`.
-
-- `prova/basalt-cache-262k` usa il pack NVFP4 di Basalt su WSL standard. Il primo test completo è durato 158,05 s.
-- `prova/basalt-nvfp4-262k` è il controllo senza riuso dello stato durante il ragionamento. Ha impiegato 341,81 s.
-- `prova/tandem-batch-262k` usa Unsloth UD-Q4_K_XL, testa MTP Q8_0 separata e batch di 8.192 su WSL standard.
-- `prova/tandem-udq4-mtp-batch-262k` richiede WSL temporaneamente a 10 GiB.
-- `prova/magnitude-q2k-wsl10` richiede WSL temporaneamente a 10 GiB, una chiave separata e il percorso API specifico di Magnitude.
-
-Le prove fallite di Tandem con batch automatico restano nella cronologia ai commit `2c30063` e `9961e15`. Evita di avviarle sulla macchina di riferimento.
+Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Prima di eliminare un branch di prova, riepiloga le misure e i limiti in [RISULTATI.md](RISULTATI.md) su `main` e verifica il backup locale. Il cambio di branch aggiorna i file su disco. Controlla l’immagine attiva con `docker compose ps`. Per applicare la configurazione usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
 
 ## 1. Prima installazione
 
@@ -156,21 +146,21 @@ Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno 
 
 Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
 
-**Contesto lungo ancora da verificare.** Il server alloca la finestra richiesta. Le prove brevi non misurano il tempo per caricare 250k token né quanto bene il modello recuperi informazioni lontane. Per verificarlo servono un documento di lunghezza nota, il conteggio `usage.prompt_tokens` e una domanda con risposta controllabile. Non estrapolare i tempi della tabella a un documento di queste dimensioni.
+**Contesto lungo da verificare su llama.cpp Q2_K.** Il server alloca la finestra richiesta. Le prove brevi non misurano il tempo per caricare 250k token né quanto bene il modello recuperi informazioni lontane. Per verificarlo servono un documento di lunghezza nota, il conteggio `usage.prompt_tokens` e una domanda con risposta controllabile. Non estrapolare i tempi della tabella a un documento di queste dimensioni.
 
 ### Da quali prove derivano le scelte
 
 - [akynte, stesso Q2_K e stessa revisione](https://gist.github.com/akynte/4f252e4a9fa3e152f7351f19c6837fb8) ha misurato 36,8 token/s su RTX 4060 Laptop con 61 GiB di RAM e prompt breve, usando la CPU per parte degli esperti. Da qui il punto di partenza di 512 token per batch e 128 per microbatch.
 - [AI Model Specs](https://stofy.org/measurements/qwen4-35b-a3b-rtx-5070-ti-16gb-ddr4) ha provato la 5070 Ti con un Ryzen 7 5700X3D, 32 GB di RAM e Windows nativo. A circa 120k token di input, sullo stesso GGUF IQ3_XXS, la cache degli esperti di llama.cpp ha aumentato la generazione da 50,1 a 56,2 token/s ma ha allungato l'attesa del primo token da 72 a 117 secondi. Strata ha riorganizzato lo stesso file e ottenuto 151,6 token/s con 36 secondi di attesa. Basalt ha raggiunto 177,4 token/s con altri pesi NVFP4 e DFlash 2.
-- [tandem.cpp v0.7.0](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta 266 token/s contro 111 di Strata v0.2.30 con RTX 5070 Ti e 16 GB di RAM, i5-12400F, Unsloth UD-Q4_K_XL e predizione di più token (MTP). Nella prova separata con 16k token in ingresso, Strata ha risposto prima (4–7 secondi contro 11,6). Sono misure degli autori del fork. Non ho trovato una prova equivalente con 262k token effettivi nei 7,7 GiB che Docker vede su questo PC.
+- [tandem.cpp v0.7.0](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta 266 token/s contro 111 di Strata v0.2.30 con RTX 5070 Ti e 16 GB di RAM, i5-12400F, Unsloth UD-Q4_K_XL e predizione di più token (MTP). Nella prova separata con 16k token in ingresso, Strata ha risposto prima (4–7 secondi contro 11,6). Sono misure degli autori del fork. Il [test locale con Tandem 0.7.3](RISULTATI.md) ha raggiunto 17,40 tok/s con 262.000 token nuovi e WSL standard. Il dato pubblicato di 266 tok/s si riferisce a un carico diverso.
 
 ### Come regolare il servizio
 
 - Il GGUF include una tabella di embedding PLE di circa 10,73 GiB. `mmap` e `--lazy-mode on` permettono di leggerla su richiesta. Restano circa 15,2 GiB di pesi, più cache e buffer. [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/849378c8db0d4537b7c6731738147378729d8920/config.json) ha dieci strati di attenzione con due teste KV da 256 elementi. A 262.144 token la sola cache K+V in `q8_0` richiede circa 2,66 GiB, prima dell'indice QSA, dello stato ricorrente e dei buffer.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/README.md) ripartisce i pesi con `--fit on`, cercando di lasciare 1.024 MiB di VRAM liberi. `--cache-ram 0` disattiva la cache aggiuntiva dei prompt. La [cache dinamica MoE](https://llama.app/docs/moe-cache) può aumentare le letture da SSD quando gli esperti superano la RAM della VM. Per questo resta disattivata.
-- Se il servizio esaurisce la memoria, chiudi le applicazioni che impegnano la GPU, controlla `nvidia-smi` e `docker stats --no-stream`. Prova prima `--ubatch-size 64`. Se serve, prova `--ctx-size 131072`. Modifica un valore per volta in [compose.yaml](compose.yaml), applica con `docker compose up -d` e ripeti la stessa richiesta. Ridurre il contesto dimezza la parte lineare della cache, senza cambiare la dimensione dei pesi.
+- Se il servizio esaurisce la memoria, chiudi le applicazioni che impegnano la GPU, controlla `nvidia-smi` e `docker stats --no-stream`. Mantieni `--ctx-size 262144`. In un branch dedicato puoi provare `--ubatch-size 64` in [compose.yaml](compose.yaml), applicare con `docker compose up -d` e ripetere la stessa richiesta.
 
-### Quali motori valutare per una singola GPU
+### Valutazione iniziale dei motori per una singola GPU
 
 L'ordine tiene conto di tracciabilità dei file, facilità di avvio in Docker e memoria disponibile. I risultati di velocità sopra dipendono anche da quantizzazione, prompt e metodo di generazione.
 

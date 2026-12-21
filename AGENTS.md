@@ -2,8 +2,9 @@
 
 ## Un branch per ogni prova
 
-- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Conserva i branch precedenti e lascia `main` come riferimento funzionante. Non unire le prove in `main` senza richiesta.
+- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Mantieni `main` come riferimento e conserva i branch precedenti finché l’utente non ne chiede la rimozione. Non unire le prove in `main` senza richiesta.
 - Registra nel branch la configurazione effettiva, i comandi riproducibili, i risultati e i limiti. Più controlli della medesima configurazione, come chat e coding agent con parametri per richiesta, appartengono alla stessa prova. Una nuova variante di tuning richiede un altro branch.
+- Se l’utente chiede di eliminare le prove, prima aggiorna [RISULTATI.md](RISULTATI.md) su `main` con configurazione, versione, misure e limiti. Verifica il backup locale con `git bundle verify` e la corrispondenza dei commit prima di eliminare i branch richiesti. Conserva pesi, secret e volumi.
 - Controlla la corrispondenza tra branch, immagine e servizio attivo. Git non cambia il container in esecuzione. Per ripristinare il riferimento usa `git switch main` e `docker compose up -d` dopo aver salvato le modifiche della prova.
 
 ## Contratto del servizio
