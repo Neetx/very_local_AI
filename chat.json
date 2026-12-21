@@ -1,0 +1,12 @@
+{
+  "model": "qwen4",
+  "reasoning_effort": "low",
+  "reasoning_budget_tokens": 2048,
+  "max_tokens": 8192,
+  "messages": [
+    {
+      "role": "user",
+      "content": "Un rilascio parte alle 09:40. La migrazione dura 95 minuti. I test durano 35 minuti e iniziano 20 minuti prima della fine della migrazione. A che ora finisce il rilascio? Rispondi in italiano con l'orario e una frase di spiegazione."
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "model": "qwen4",
+  "reasoning_effort": "high",
+  "reasoning_budget_tokens": 8192,
+  "max_tokens": 32768,
+  "messages": [
+    {
+      "role": "system",
+      "content": "Sei un agente di sviluppo. Leggi il sorgente con lo strumento disponibile prima di proporre la modifica. Non inventare file o risultati di test."
+    },
+    {
+      "role": "user",
+      "content": "Correggi first_even in src/example.py. Deve restituire il primo numero pari, incluso zero, oppure -1 se non esiste. Fornisci solo la funzione Python corretta e due assert, senza eseguirli."
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Restituisce il contenuto del file di esempio.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "enum": ["src/example.py"] }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "tool_choice": "auto",
+  "parallel_tool_calls": false
+}
