@@ -1,5 +1,9 @@
 # Qwen4 su RTX 5070 Ti con tandem.cpp
 
+**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+
+La correzione con ripartizione statica ha richiesto 4,55 s dopo il turno di richiesta del file da 3,30 s. I tre registri usano 144 token di uscita ciascuno. I risultati storici del registro più corto con un solo codice sono riportati separatamente.
+
 Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) con **Qwen4-35B-A3B Q2_K** e un solo servizio Docker. Chat e coding agent condividono uno slot da **262.144 token**. Una richiesta lunga tiene occupato lo slot fino alla fine.
 
 | Impostazione del client OpenAI | Valore |
@@ -9,15 +13,15 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-statico` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-confronto-262k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
 Prima di ogni esperimento crea un branch `prova/<motore>-<variante>`. Se vuoi cambiare la cache, ad esempio, esegui `git switch -c prova/tandem-q2k-cache`. Tieni nello stesso branch configurazione, risultati e limiti. Chat e coding agent variano solo la richiesta HTTP e si verificano sullo stesso server.
 
-- `main` conserva la versione di riferimento e la ricerca sui cinque motori. La prima prova è in `prova/llama-cpp-q2k`.
-- `prova/llama-cpp-q2k-profili` conserva il confronto su llama.cpp con i due profili attivi. Per ripristinarlo usa `git switch prova/llama-cpp-q2k-profili` e `docker compose up -d`.
-- `prova/tandem-q2k-statico` è la configurazione di questo README. Gli altri branch di Tandem sono descritti nelle [misure locali](#configurazione-e-misure-locali).
+- `main` conserva la versione di riferimento e la ricerca sui cinque motori. La prima prova è nel commit `a636019`.
+- `prova/llama-cpp-confronto-262k` conserva il confronto su llama.cpp con i due profili attivi. Per ripristinarlo usa `git switch prova/llama-cpp-confronto-262k` e `docker compose up -d`.
+- `prova/tandem-q2k-confronto-262k` è la configurazione di questo README. I nomi degli altri branch di Tandem sono riferimenti storici alle configurazioni archiviate e sono descritti nelle [misure locali](#configurazione-e-misure-locali).
 - Il cambio di branch aggiorna i file su disco. Per ripristinare il servizio di riferimento salva le modifiche della prova e dai questi comandi. La chiave e il volume esterno restano al loro posto.
 
 ```powershell
@@ -187,7 +191,7 @@ Con Tandem v0.7.3 `b0-24fcb784` il caricamento è durato 12,1 s. La chat ha indi
 
 In un'altra richiesta di chat a modello caldo, con `temperature: 0`, 87 token in ingresso e 230 generati, abbiamo misurato 62,9 tok/s in lettura e 44,6 tok/s in generazione. Solo impostare il campionamento greedy si è quindi rivelato insufficiente per avvicinarsi ai numeri degli autori.
 
-**Input lungo.** Con 16.316 token nuovi e 17 generati, Tandem ha letto 338,0 tok/s e generato 33,6 tok/s. Il primo frammento di risposta è arrivato dopo 48,32 s, il testo visibile dopo 48,60 s. Il modello ha recuperato esattamente il codice richiesto. Il test usa un testo sintetico ripetitivo a server caldo. Non è stato eseguito un test con la finestra quasi piena. Per ripetere il controllo di recupero con il profilo chat, nella stessa finestra di PowerShell usa questi comandi. I tempi nella risposta sono quelli del server. Per la latenza del primo frammento usa un client in streaming.
+**Input lungo.** Con 16.316 token nuovi e 17 generati, Tandem ha letto 338,0 tok/s e generato 33,6 tok/s. Il primo frammento di risposta è arrivato dopo 48,32 s, il testo visibile dopo 48,60 s. Il modello ha recuperato esattamente il codice richiesto. Il test usa un testo sintetico ripetitivo a server caldo. Questo test iniziale è distinto dalla nuova misura a finestra piena. Per ripetere il controllo di recupero con il profilo chat, nella stessa finestra di PowerShell usa questi comandi. I tempi nella risposta sono quelli del server. Per la latenza del primo frammento usa un client in streaming.
 
 ```powershell
 $request = Get-Content -Raw .\chat.json | ConvertFrom-Json
@@ -221,7 +225,7 @@ Con il modello caricato, Windows è arrivato al 97–98% del [limite di memoria 
 - `prova/tandem-q2k-freq` privilegia gli esperti frequenti. La chat genera 3,8 tok/s e la correzione 7,6 tok/s.
 - `prova/tandem-q2k-16k` cambia solo la finestra della prima prova automatica. Con 16.384 token, la prima chat scende a 2,8 tok/s e la stessa richiesta a caldo con temperatura zero sale a 32,7 tok/s. Il server segnala ancora la mancata creazione del blocco di RAM degli esperti.
 - `prova/tandem-q2k-mmap` disattiva `--lazy-mode` nella variante WSL. L'area di RAM si attiva, ma restano disponibili 3.725 posti su 4.203 necessari. Il primo turno chat genera 5,3 tok/s. Prova interrotta per la pressione sulla memoria di Windows durante il secondo turno di coding.
-- `prova/llama-cpp-q2k-profili` contiene le misure del confronto con l'immagine ufficiale di llama.cpp. Rimane il riferimento se si vuole evitare un fork.
+- `prova/llama-cpp-confronto-262k` contiene le misure del confronto con l'immagine ufficiale di llama.cpp. Rimane il riferimento se si vuole evitare un fork.
 
 ## Come usa Qwen4 la RTX 5070 Ti del progetto Tandem
 
@@ -240,7 +244,7 @@ $image = docker compose config --images
 docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
 ```
 
-Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-statico` mantiene la finestra da 262.144 token.
+Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-confronto-262k` mantiene la finestra da 262.144 token.
 
 ## Provenienza e limiti di sicurezza
 
