@@ -11,6 +11,12 @@ Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CU
 
 Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-key.txt` e i tre file in `models`, **parti dal [passo 2](#2-prepara-il-volume)** dopo il riavvio di Windows. Se hai già popolato e verificato il volume, vai al [passo 3](#3-avvia-il-servizio).
 
+## Un branch per ogni prova
+
+`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`.
+
+Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+
 ## 1. Prima installazione
 
 Su Windows 11 con driver NVIDIA aggiornato e virtualizzazione attiva, esegui da PowerShell come amministratore.
