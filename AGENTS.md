@@ -8,6 +8,14 @@
 - Ripeti i test brevi con i prompt invariati. Per i registri a tre codici usa 16.316, 131.072 e 262.000 token di input. Tieni distinto il registro con un solo codice, che usa il profilo chat. Per il coding simula solo il risultato di `read_file` indicato nel README. Verifica il riuso nel turno di correzione.
 - La chat usa reasoning low con budget 2.048 e uscita totale 8.192. Il coding usa high con budget 8.192 e uscita totale 32.768. I budget sono inclusi nell'uscita. Il test di saturazione usa invece 262.000 token di ingresso formattato e fino a 144 di uscita, low e 48 richiesti per il ragionamento. Registra il conteggio effettivo perché Basalt può superare il budget durante la chiusura del ragionamento.
 
+## Persistenza a 262k
+
+- `prova/basalt-cache-262k` parte da `253cf48`. Per il confronto con llama.cpp usa la sequenza di cinque turni in [CACHE.md](CACHE.md) con i budget ridotti per ciascun turno, ragionamento high e temperatura zero. I profili JSON ordinari non cambiano. Le misure brevi sono storiche.
+- Lo stato risiede sul volume esterno `qwen4-basalt-kv-0100-p260768` nella directory `/state/conversations`, UID 1000 e modo 0700. Il volume `qwen4-basalt-kv-0100` conserva il controllo iniziale. Per una nuova preparazione usa un altro volume vuoto. Mai sovrascrivere o importare dati da altri test.
+- Consenti nuove scritture solo nella preparazione sintetica con `BASALT_KV_WRITE_FROM=260760`, un solo client e un solo token di uscita raw. Non usare zero come limite. Prima delle chat togli la variabile e ricrea il container. Conferma la soglia 262153 superiore al contesto e il contatore di scritture invariato. La directory resta scrivibile e i token possono rivelare il testo.
+- Attendi `loaded=true`. Conferma il cambio di container. Prima della prima chat evita altre generazioni. Confronta le metriche Prometheus per letture da disco, token recuperati e tempi con i contatori della richiesta. Il tempo interno di ripristino è già incluso nel primo turno. Annota distintamente tempi di preparazione, salvataggio, ripresa, uso di memoria e controlli funzionali. Dopo la prova verifica che servizio e branch corrispondano.
+- Mantieni sincronizzati [CACHE.md](CACHE.md) e [RISULTATI.md](RISULTATI.md) per il confronto. Non trasferire la configurazione sperimentale su `main`.
+
 ## Sicurezza
 
 - Solo binding locale, autenticazione con Docker secret, UID non privilegiato, root e pesi in sola lettura. Non esporre UI amministrative. Evita download automatici del server, strumenti attivi, shell e MCP. Non eseguire le azioni generate.

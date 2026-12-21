@@ -1,12 +1,16 @@
-# Qwen4 su Basalt con 262.144 token utili
+# Qwen4 su Basalt con cache persistente a 262.144 token
 
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
 Il confronto comprende i risultati a finestra piena di llama.cpp, Tandem con ripartizione statica, Tandem con MTP, Magnitude e Basalt. Il ramo corrente avvia Basalt. I tempi delle altre configurazioni sono riportati a parità di carico.
 
-Branch `prova/basalt-confronto-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 Ti da 16 GB. Nessun aggiornamento hardware. Per il servizio usa [compose.yaml](compose.yaml). Per i parametri delle richieste vedi [chat](chat.json) e [coding agent](coding-agent.json).
+Branch `prova/basalt-cache-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 Ti da 16 GB. Nessun aggiornamento hardware. Per il servizio usa [compose.yaml](compose.yaml). Per i parametri delle richieste vedi [chat](chat.json) e [coding agent](coding-agent.json).
 
-## Confronto con chat, coding e contesti intermedi
+## Cinque turni con cache su disco
+
+[Confronto con llama.cpp e procedura manuale](CACHE.md#confronto-con-entrambi-i-motori-su-disco). L’immagine, i pesi e la finestra sono quelli del branch `prova/basalt-confronto-262k`. La nuova configurazione aggiunge il volume della cache e separa la preparazione dal ripristino. Le misure che seguono nelle sezioni storiche precedono la persistenza su disco.
+
+## Confronto storico con chat, coding e contesti intermedi
 
 La [classifica completa e le nove misure di Basalt](RISULTATI.md#basalt-0100-nvfp4-sui-carichi-brevi-e-intermedi) includono il conteggio dei token e le latenze di ogni richiesta. Questa prova usa lo stesso container già avviato con la configurazione `43bb0ca`. La finestra rimane di 262.144 token. Tutti i pesi erano già nel volume locale.
 
@@ -60,7 +64,7 @@ Per il modello usa la [revisione HF](https://huggingface.co/jesdga/Qwen4-35B-A3B
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/basalt-confronto-262k
+git switch prova/basalt-cache-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
@@ -100,22 +104,46 @@ if ($LASTEXITCODE) { throw 'Controllo SHA-256 fallito, fermarsi' }
 
 Richiedi `OK` per ogni file elencato in [SHA256SUMS](SHA256SUMS). Il trasferimento usa UID 0 solo per creare i file nel nuovo volume. Il servizio legge il volume come utente 1000.
 
+### Volume privato per la cache
+
+Le conversazioni vengono trattate come dati sensibili. La directory è riservata all’utente 1000, senza cifratura. Non importare stati esterni. Usa il volume solo con il prefisso sintetico [descritto nella prova](CACHE.md#preparare-il-prefisso-su-basalt). Un volume contiene circa 1,77 GiB dopo la preparazione. Il motore lascia almeno 4 GiB liberi sul disco.
+
+Se il volume è già presente, imposta `$image` e `$state`, poi esegui solo l’ultimo comando di controllo. Per una prova da zero scegli un nome nuovo anche in `$env:BASALT_KV_VOLUME`. Non eliminare né reinizializzare un volume già popolato.
+
+```powershell
+$image = docker compose config --images
+$state = 'qwen4-basalt-kv-0100-p260768'
+if ($env:BASALT_KV_VOLUME) { $state = $env:BASALT_KV_VOLUME }
+if ($state -in (docker volume ls -q)){throw 'volume esistente'}
+docker volume create $state
+if($LASTEXITCODE){throw 'volume'}
+docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "${state}:/state" --entrypoint /usr/bin/install $image -d -m 700 -o 1000 -g 1000 /state/conversations
+if($LASTEXITCODE){throw 'permessi'}
+docker run --rm --pull never --network none --user 1000:1000 -v "${state}:/state:ro" --entrypoint stat $image -c "%a %u:%g" /state/conversations
+if($LASTEXITCODE){throw 'stat'}
+```
+
+Verifica che il risultato sia `700 1000:1000`. La directory è l’unica parte persistente scrivibile del servizio. I pesi restano montati in sola lettura.
+
+Per la prima preparazione segui [le istruzioni per Basalt](CACHE.md#preparare-il-prefisso-su-basalt). Il profilo ordinario qui sotto cerca su disco gli stati compatibili. La soglia di scrittura predefinita è 262.153, superiore alla capacità del servizio. Evita così di aggiungere ai file le risposte o le chat successive. Con volume vuoto non ci sarà riuso da disco. Il servizio mantiene la possibilità di gestire i file della cache, compresa la rimozione di quelli corrotti.
+
 ### Avvio
 
 La CLI del progetto esegue i propri controlli di CUDA, modello e dipendenze in fase di avvio. Il pannello web rimane su 127.0.0.1 all’interno del container, senza porta pubblicata.
 
 ```powershell
+$env:BASALT_KV_WRITE_FROM = $null
 docker compose up -d --force-recreate --no-build --pull never llm
 docker compose ps -a
 $api = 'http://127.0.0.1:8080'
 $base = "$api/v1"
 $id = 'qwen4'
 $headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\api-key.txt).Trim() }
-(Invoke-WebRequest "$api/health" -NoProxy -SkipHttpErrorCheck).StatusCode
+(Invoke-RestMethod "$api/health" -NoProxy -SkipHttpErrorCheck) | Select-Object status,loaded
 (Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data | Select-Object id
 ```
 
-Attendi HTTP 200 e l'alias `qwen4`. La salute del servizio da sola non dimostra che la finestra si riempia. In una seconda finestra controlla il consumo di memoria. In caso di pressione persistente e GPU ferma interrompi il solo servizio con `docker compose stop llm`.
+Attendi HTTP 200, `loaded=true` e l'alias `qwen4`. La salute del servizio da sola non dimostra che la finestra si riempia. In una seconda finestra controlla il consumo di memoria. In caso di pressione persistente e GPU ferma interrompi il solo servizio con `docker compose stop llm`.
 
 ```powershell
 nvidia-smi
