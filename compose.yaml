@@ -18,8 +18,6 @@ services:
       - /tmp:rw,nosuid,nodev,size=256m,mode=1777
     environment:
       HOME: /tmp
-      # Privilegia gli esperti più frequenti quando la RAM scarseggia.
-      LLAMA_MOE_VRAM_FREQ: auto
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -34,8 +32,8 @@ services:
       --parallel 1 --ctx-size 262144
       --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
       --load-mode mmap --lazy-mode on
-      --moe-cache-margin-mib 768 --spec-type none
-      --batch-size 512 --ubatch-size 256
+      --n-cpu-moe 17 --spec-type none
+      --batch-size 512 --ubatch-size 128
       --cache-ram 0 --no-cache-idle-slots --ctx-checkpoints 2
       --threads 6
       --jinja --reasoning auto --reasoning-format deepseek
