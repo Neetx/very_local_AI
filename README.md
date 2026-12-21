@@ -55,20 +55,20 @@ Usa **una sola** delle due opzioni seguenti nella stessa finestra di PowerShell.
 **A. Hai già i tre GGUF nella cartella `models` del repository.** Copiali nel volume vuoto. La copia Windows resta intatta. La cartella deve contenere solo i tre file indicati in [SHA256SUMS](SHA256SUMS).
 
 ```powershell
-docker run --rm --network none -v "${PWD}/models:/src:ro" -v qwen4-models:/models --entrypoint cp $image -rv /src/. /models/
+docker run --rm --no-healthcheck --network none -v "${PWD}/models:/src:ro" -v qwen4-models:/models --entrypoint cp $image -rv --update=none /src/. /models/
 ```
 
 **B. Installazione da zero.** Scarica direttamente nel volume. `curl` è già nell'immagine del server. L'intervallo `[1-3]` indica i tre file.
 
 ```powershell
 $base = 'https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/06c1bf24df22f0045948928730f4ac8169a81f30'
-docker run --rm -v qwen4-models:/models -w /models --entrypoint curl $image --proto '=https' --proto-redir '=https' --fail-early -fL --retry 4 -C - -O "$base/Qwen4-35B-A3B-Q2_K-0000[1-3]-of-00003.gguf"
+docker run --rm --no-healthcheck -v qwen4-models:/models -w /models --entrypoint curl $image --proto '=https' --proto-redir '=https' --fail-early -fL --retry 4 -C - -O "$base/Qwen4-35B-A3B-Q2_K-0000[1-3]-of-00003.gguf"
 ```
 
 **Per entrambe le opzioni, verifica i file nel volume prima del primo avvio.** Se hai riaperto PowerShell, ripeti `$image = docker compose config --images`.
 
 ```powershell
-docker run --rm --network none -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum $image -c /SHA256SUMS
+docker run --rm --no-healthcheck --network none --user 1000:1000 -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum $image -c /SHA256SUMS
 ```
 
 Procedi solo se compaiono **tre righe con `OK`** e `$LASTEXITCODE` vale `0`. Se un hash differisce, fermati e riscarica il file dalla revisione indicata. Non correggere il manifest per far passare il controllo.
@@ -103,8 +103,9 @@ Prova la chat con la chiave nella stessa finestra.
 $body = @'
 {
   "model": "qwen4",
-  "messages": [{"role":"user","content":"Spiega in italiano come funziona una GPU in dieci righe."}],
+  "messages": [{"role":"user","content":"Spiega in italiano, in tre frasi brevi, a cosa serve una GPU. Usa un esempio pratico."}],
   "reasoning_effort": "none",
+  "temperature": 0,
   "max_tokens": 256,
   "stream": false
 }
@@ -115,7 +116,7 @@ $reply.usage
 $reply.timings
 ```
 
-`reasoning_effort: "none"` disattiva il ragionamento in questa richiesta di prova. Per misurare la velocità distingui `prompt_per_second` (lettura dell'input) da `predicted_per_second` (generazione). Se il client nasconde i tempi, leggi `prompt eval time` ed `eval time` in `docker compose logs --tail 60 llm`. Per valutare 262k serve inviare davvero un testo lungo e controllare `usage.prompt_tokens` e la risposta. Una chat breve verifica solo l'API.
+`reasoning_effort: "none"` disattiva il ragionamento in questa richiesta di prova. `temperature: 0` rende il confronto tra risposte più ripetibile. Il server conserva le sue impostazioni per le altre richieste. Se il client nasconde i tempi, leggi `prompt eval time` ed `eval time` in `docker compose logs --tail 60 llm`.
 
 Per arrestare e riavviare mantenendo i pesi nel volume esterno usa `docker compose down` e poi `docker compose up -d`.
 
@@ -125,20 +126,25 @@ Il PC esaminato il 21 dicembre 2026 monta un Ryzen 5 3600 (6 core, 12 thread), 2
 
 Sul PC di riferimento sono installati WSL 3.0.5, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1. La versione del pacchetto WSL è distinta dalla modalità WSL 2.
 
-**Stima di generazione per una richiesta, senza MTP**, con GPU libera e senza paginazione intensa.
+### Risultato sul PC di riferimento
 
-| Input effettivo | Stima prima delle misure locali |
-|---|---|
-| Breve o medio, fino a circa 32k | 25–45 token/s |
-| Vicino a 250k | 10–30 token/s, con molta incertezza |
+Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno slot da 262.144 token e nessun modello ausiliario. Verificati `/health`, elenco modelli, chat, streaming fino a `[DONE]` e rifiuto HTTP 401 della stessa POST senza chiave. Dopo le prove Docker indicava 4,58 GiB su 7,71 GiB per il container. Sulla scheda erano occupati 15.010 MiB totali, incluso il desktop, con 988 MiB liberi.
 
-Letture frequenti da SSD possono portare sotto questi intervalli o impedire di completare la richiesta. L'elaborazione di un input da 250k può richiedere diversi minuti prima del primo token. I 262.144 token sono un obiettivo di configurazione. La capacità effettiva e la qualità nel recupero di informazioni lontane richiedono una prova dedicata.
+| Prova di chat | Input totale (in cache) | Output | Lettura input nuovo | Generazione | Tempo totale |
+|---|---:|---:|---:|---:|---:|
+| Prima richiesta dopo l'avvio | 36 (0) | 256 | 5,7 tok/s | 31,4 tok/s | 14,51 s |
+| Tre frasi, [parametri Qwen per risposte dirette](https://huggingface.co/Qwen/Qwen4-35B-A3B#best-practices) | 45 (13) | 69 | 43,8 tok/s | 36,3 tok/s | 2,63 s |
+| Stesso testo, `temperature: 0` come nell'esempio | 45 (41) | 79 | 11,5 tok/s | 43,3 tok/s | 2,16 s |
+
+Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
+
+**Contesto lungo ancora da verificare.** Il server alloca la finestra richiesta. Le prove brevi non misurano il tempo per caricare 250k token né quanto bene il modello recuperi informazioni lontane. Per verificarlo servono un documento di lunghezza nota, il conteggio `usage.prompt_tokens` e una domanda con risposta controllabile. Non estrapolare i tempi della tabella a un documento di queste dimensioni.
 
 ### Da quali prove derivano le scelte
 
 - [akynte, stesso Q2_K e stessa revisione](https://gist.github.com/akynte/4f252e4a9fa3e152f7351f19c6837fb8) ha misurato 36,8 token/s su RTX 4060 Laptop con 61 GiB di RAM e prompt breve, usando la CPU per parte degli esperti. Da qui il punto di partenza di 512 token per batch e 128 per microbatch.
-- [AI Model Specs, stessa 5070 Ti](https://stofy.org/measurements/qwen4-35b-a3b-rtx-5070-ti-16gb-ddr4) ha misurato 50,1 token/s con circa 120k token in ingresso e distribuzione automatica dei pesi. Aveva 32 GB di RAM, un Ryzen 7 5700X3D, Windows nativo e altri pesi (IQ3_XXS).
-- [Mia's AI Lab, profili NVIDIA](https://github.com/MiaAI-Lab/Qwen4-35B-NVIDIA-GPUs-one-click-install) propone 295k solo testo su 16 GB con EXL3 da 2,5 bit. La [ricetta DGX Spark](https://github.com/MiaAI-Lab/Qwen4-35B-FP8-DGX-Spark) usa 128 GB di memoria unificata. Abbiamo ripreso la scelta di partire con testo e un margine di VRAM. Nessun launcher, fork o peso di quelle ricette è richiesto.
+- [AI Model Specs](https://stofy.org/measurements/qwen4-35b-a3b-rtx-5070-ti-16gb-ddr4) ha provato la 5070 Ti con un Ryzen 7 5700X3D, 32 GB di RAM e Windows nativo. A circa 120k token di input, sullo stesso GGUF IQ3_XXS, la cache degli esperti di llama.cpp ha aumentato la generazione da 50,1 a 56,2 token/s ma ha allungato l'attesa del primo token da 72 a 117 secondi. Strata ha riorganizzato lo stesso file e ottenuto 151,6 token/s con 36 secondi di attesa. Basalt ha raggiunto 177,4 token/s con altri pesi NVFP4 e DFlash 2.
+- [tandem.cpp v0.7.0](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta 266 token/s contro 111 di Strata v0.2.30 con RTX 5070 Ti e 16 GB di RAM, i5-12400F, Unsloth UD-Q4_K_XL e predizione di più token (MTP). Nella prova separata con 16k token in ingresso, Strata ha risposto prima (4–7 secondi contro 11,6). Sono misure degli autori del fork. Non ho trovato una prova equivalente con 262k token effettivi nei 7,7 GiB che Docker vede su questo PC.
 
 ### Come regolare il servizio
 
@@ -146,15 +152,19 @@ Letture frequenti da SSD possono portare sotto questi intervalli o impedire di c
 - [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/README.md) ripartisce i pesi con `--fit on`, cercando di lasciare 1.024 MiB di VRAM liberi. `--cache-ram 0` disattiva la cache aggiuntiva dei prompt. La [cache dinamica MoE](https://llama.app/docs/moe-cache) può aumentare le letture da SSD quando gli esperti superano la RAM della VM. Per questo resta disattivata.
 - Se il servizio esaurisce la memoria, chiudi le applicazioni che impegnano la GPU, controlla `nvidia-smi` e `docker stats --no-stream`. Prova prima `--ubatch-size 64`. Se serve, prova `--ctx-size 131072`. Modifica un valore per volta in [compose.yaml](compose.yaml), applica con `docker compose up -d` e ripeti la stessa richiesta. Ridurre il contesto dimezza la parte lineare della cache, senza cambiare la dimensione dei pesi.
 
-### Motori valutati per questa macchina
+### Quali motori valutare per una singola GPU
 
-| Ordine | Motore | Motivo |
+L'ordine tiene conto di tracciabilità dei file, facilità di avvio in Docker e memoria disponibile. I risultati di velocità sopra dipendono anche da quantizzazione, prompt e metodo di generazione.
+
+| Priorità | Motore | Vantaggio e limite su questo PC |
 |---|---|---|
-| 1 | [llama.cpp CUDA](https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md) | GGUF diretto, controllo della memoria e server in una sola immagine. |
-| 2 | [Ollama](https://ollama.com/library/qwen4) | Avvio semplice, pacchetto da 37 GB e meno controllo sul posizionamento degli esperti. |
-| 3 | [SGLang](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) | Il profilo da 16 GB richiede molta più RAM di sistema e prevede un contesto più corto. |
-| 4 | [vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B) | Pensato per richieste concorrenti. Il profilo FP8 supera la VRAM disponibile. |
-| 5 | [Transformers Serve](https://huggingface.co/docs/transformers/serve-cli/serving) | Supporto del modello originale, ma più dipendenze da gestire per questo hardware. |
+| 1 | [llama.cpp CUDA](https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md) | Un'immagine del progetto e GGUF dello stesso team. Si può provare la [cache automatica degli esperti](https://llama.app/docs/moe-cache) (`--moe-cache-fit`) con gli stessi file e misurare anche il tempo al primo token. |
+| 2 | [tandem.cpp](https://github.com/ewhacc/tandem.cpp) | Il fork riusa gli esperti frequenti sulla GPU e può leggere il prompt strato per strato per ridurre gli accessi a SSD. È il candidato più vicino per hardware. Richiede verifica della build e della [memoria bloccata in WSL](https://docs.nvidia.com/cuda/wsl-user-guide/index.html#known-limitations-for-linux-cuda-applications). |
+| 3 | [Strata](https://github.com/Niko1221/Strata/blob/main/docs/DOCKER.md) | Immagine Docker, prefetch degli esperti e possibilità di spostare parte della cache KV in RAM. La preparazione dei file può scaricare componenti aggiuntivi. Verificare anche quelli. |
+| 4 | [ExLlamaV3 con TabbyAPI](https://github.com/theroyallab/tabbyAPI#docker) | Il [profilo Mia da 2,5 bit](https://github.com/MiaAI-Lab/Qwen4-35B-NVIDIA-GPUs-one-click-install#what-the-launcher-picks-for-your-gpu) stima 295k solo testo con cache a 4 bit. Servono pesi EXL3 e una prova effettiva di qualità e memoria a 262k. |
+| 5 | [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/models/qwen4-35b-a3b.md) | Profilo STQ da 3 bit per schede da 16 GB a 262.144 token. I risultati NVFP4 sopra riguardano un altro profilo. Richiede pesi dedicati e la verifica dei componenti per la generazione speculativa. |
+
+[Ollama](https://ollama.com/library/qwen4) offre meno controllo sulla ripartizione degli esperti. I profili pubblicati per [SGLang](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) e [vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B) richiedono più memoria. La [ricetta DGX Spark di Mia](https://github.com/MiaAI-Lab/Qwen4-35B-FP8-DGX-Spark) presuppone 128 GB di memoria unificata.
 
 ## Provenienza e limiti di sicurezza
 
