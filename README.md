@@ -4,7 +4,19 @@ Branch `prova/basalt-nvfp4-262k` per Windows, Docker Desktop, WSL 2 e RTX 5070 T
 
 ## Cosa misuriamo
 
-Da verificare su questa macchina. La sola configurazione non prova il caricamento o la lettura del prompt.
+**Prova a finestra piena completata con WSL standard** il 21 dicembre 2026. Driver 610.88, 16 GB di VRAM e 16 GB di RAM. La VM disponeva di 7,71 GiB. Compose limitava il container a 6,5 GiB di RAM e 1 GiB di swap. Il modello era caricato. Una sola generazione, senza prefisso in cache.
+
+| Input effettivo | Output | Lettura | Generazione interna | Primo frammento | Primo testo visibile | Totale client |
+|---:|---:|---:|---:|---:|---:|---:|
+| 262.000 | 144 | 1.701 tok/s | 7,3 tok/s | 154,92 s | 161,41 s | **341,81 s** |
+
+Il server ha confermato 262.152 token configurati, uno slot e 262.000 token nuovi. Zero token riusati e 28 di ragionamento su 144. `finish_reason=length`, flusso completo e tre codici esatti nella prima riga. Sono state accettate 47 delle 105 proposte del drafter. Verificati GPU, SHA-256 integrale, `/health` 200, modello `qwen4` e HTTP 401 per la stessa richiesta senza chiave.
+
+**C'è una pausa lunga durante l'uscita.** Il motore ha rendicontato 154,03 s di lettura e 19,80 s di generazione. Restano 167,98 s nel tempo misurato dal client. Il contatore di generazione è rimasto a 48 mentre aumentavano le letture. Dal primo frammento alla fine il client ha ricevuto in media circa **0,77 tok/s** contando i 143 token successivi. Non usare il valore interno di 7,3 tok/s per stimare quell'intervallo. Il container ha registrato circa 568 GB di letture cumulative, 1 GiB di swap e `oom_kill 0`. I byte letti dal container non equivalgono alle letture fisiche dell'SSD. La cache GPU conteneva 5.614 esperti su 10.240. Il server ha riportato 0 MiB di cache esperti in RAM.
+
+La spiegazione più probabile è una seconda lettura. [Basalt spezza il turno](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service.py#L214-L242) in corrispondenza del budget di ragionamento. Con [`--prompt-cache 0`](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/configuration/index.md#L235) non può sfruttare il prefisso come nella configurazione standard. Le [statistiche aggregate](https://github.com/jesdga95/basalt/blob/v0.10.0/serve/service_finish.py#L40-L46) non rendono esplicito il costo della seconda lettura.
+
+Per confronto, la prova storica su `prova/magnitude-q2k-wsl10` ha impiegato 185,70 s in totale ma richiedeva WSL temporaneamente a 10 GiB. Con WSL predefinito Magnitude non aveva terminato questo stesso input.
 
 ### Perché questi parametri
 
