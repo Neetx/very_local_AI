@@ -1,6 +1,6 @@
 # Cache persistente e coding a 262.144 token
 
-**A finestra piena, con lo stesso prefisso già su disco, llama.cpp ha completato cinque turni in 26,763 s e Basalt in 58,240 s.** Basalt prepara e ripristina lo stato più rapidamente. llama.cpp ha completato prima la chiamata allo strumento e ha generato più velocemente tutti e cinque i turni della ripresa.
+**Questa serie confronta llama.cpp Q2_K con Basalt NVFP4.** A finestra piena e con il prefisso già su disco, i cinque turni hanno richiesto 26,763 s e 58,240 s rispettivamente. Il [confronto dai medesimi GGUF Q2_K](Q2_K.md) riporta i risultati di Tandem e di Basalt con la conversione ufficiale. Quest’ultimo ha richiesto 26,850 s. Le istruzioni per la sequenza di richieste sono comuni.
 
 Prova locale con Qwen4-35B-A3B su RTX 5070 Ti da 16 GB, Ryzen 5 3600, 16 GB di RAM, Windows 11 e Docker Desktop su WSL 2 standard (7,71 GiB visibili). Un servizio per volta, un solo slot e accesso autenticato da localhost. Nessun nuovo download.
 
