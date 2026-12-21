@@ -202,11 +202,25 @@ $long.timings
 
 Verificati lo slot CUDA, `/health`, `/v1/models`, HTTP 401 senza chiave e lo streaming fino a `[DONE]`. Con un budget ridotto a 32 token, `/tokenize` ha ricontato 32 token di ragionamento e il modello ha sbagliato un calcolo risolto con i valori normali. Con `max_tokens: 8` ha restituito otto token e `finish_reason: length`. `/apply-template` ha confermato il valore predefinito `low` e un prompt diverso per `high`. `/props` mostra `n_predict: -1` nei parametri generici del task. I limiti sono nella riga di comando e nei JSON. La prova non ha generato un'intera risposta di 32.768 token.
 
+### Ripetizione e memoria di Windows
+
+Al secondo avvio della stessa configurazione il modello si è caricato in 14,1 s. Chat e coding hanno restituito di nuovo i risultati previsti. In un caso il modello ha proposto anche una seconda implementazione, benché la richiesta ne prevedesse una. Il client deve verificare le modifiche.
+
+| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+|---|---:|---:|---:|---:|---:|
+| Chat | 87 (0) | 190 | 19,5 | 32,5 | 10,29 s |
+| Richiesta di `read_file` | 262 (0) | 46 | 107,2 | 41,4 | 3,74 s |
+| Correzione | 348 (307) | 297 | 78,5 | 43,8 | 7,32 s |
+
+Con il modello caricato, Windows è arrivato al 97–98% del [limite di memoria impegnabile](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows). Il margine rilevato è di circa 650–810 MiB, con circa 3,3 GiB di RAM fisica disponibile e file di paging automatico. Il margine può variare con gli altri programmi. Questo profilo trattiene il modello anche a riposo. Usa `docker compose stop llm` per liberare risorse e `docker compose start llm` per riavviarlo.
+
 ### Cosa è cambiato tra le prove
 
 - `prova/tandem-q2k` usa la cache automatica degli esperti. Nel caricamento diagnostico la cache GPU è 6.847 MiB su 12.480 MiB. I buffer KV misurano 2.720 e 680 MiB. La chat genera 3,6 tok/s e la correzione 9,2 tok/s. Durante la correzione Docker riportava già 152 GB di letture cumulative del container, contro 21,9 GB dopo i test brevi con la ripartizione fissa. Il contatore non misura direttamente i byte fisici letti dall'SSD.
 - `prova/tandem-q2k-wsl` riduce il microbatch e porta la cache a 7.360 MiB. Tandem rinuncia al blocco di RAM richiesto perché non riconosce la mappatura del primo tensore degli esperti. Solo verifica dell'avvio.
 - `prova/tandem-q2k-freq` privilegia gli esperti frequenti. La chat genera 3,8 tok/s e la correzione 7,6 tok/s.
+- `prova/tandem-q2k-16k` cambia solo la finestra della prima prova automatica. Con 16.384 token, la prima chat scende a 2,8 tok/s e la stessa richiesta a caldo con temperatura zero sale a 32,7 tok/s. Il server segnala ancora la mancata creazione del blocco di RAM degli esperti.
+- `prova/tandem-q2k-mmap` disattiva `--lazy-mode` nella variante WSL. L'area di RAM si attiva, ma restano disponibili 3.725 posti su 4.203 necessari. Il primo turno chat genera 5,3 tok/s. Prova interrotta per la pressione sulla memoria di Windows durante il secondo turno di coding.
 - `prova/llama-cpp-q2k-profili` contiene le misure del confronto con l'immagine ufficiale di llama.cpp. Rimane il riferimento se si vuole evitare un fork.
 
 ## Come usa Qwen4 la RTX 5070 Ti del progetto Tandem
@@ -226,7 +240,7 @@ $image = docker compose config --images
 docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
 ```
 
-Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Nessun benchmark a 16k su questo branch. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio di questo branch mantiene la finestra da 262.144 token.
+Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-statico` mantiene la finestra da 262.144 token.
 
 ## Provenienza e limiti di sicurezza
 
