@@ -9,7 +9,9 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-statico` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-idle` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+
+**Risorse a riposo.** Dopo 180 secondi senza attività [il server scarica il modello e la cache KV](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/README.md#sleeping-on-idle). L'API resta disponibile. La prima richiesta successiva paga il costo del ricaricamento e della rilettura del prompt. Il client deve rimandare la cronologia necessaria a ogni turno. Per un agente che resta a lungo in attesa tra una chiamata e l'altra, `prova/tandem-q2k-statico` mantiene il modello caricato. Windows ha raggiunto il 97–98% della memoria impegnabile durante l'uso. Controlla **Gestione attività → Prestazioni → Memoria → Vincolata** prima di aprire altri programmi pesanti.
 
 ## Un branch per ogni prova
 
@@ -17,7 +19,7 @@ Prima di ogni esperimento crea un branch `prova/<motore>-<variante>`. Se vuoi ca
 
 - `main` conserva la versione di riferimento e la ricerca sui cinque motori. La prima prova è in `prova/llama-cpp-q2k`.
 - `prova/llama-cpp-q2k-profili` conserva il confronto su llama.cpp con i due profili attivi. Per ripristinarlo usa `git switch prova/llama-cpp-q2k-profili` e `docker compose up -d`.
-- `prova/tandem-q2k-statico` è la configurazione di questo README. Gli altri branch di Tandem sono descritti nelle [misure locali](#configurazione-e-misure-locali).
+- `prova/tandem-q2k-idle` è la configurazione di questo README. Gli altri branch di Tandem sono descritti nelle [misure locali](#configurazione-e-misure-locali).
 - Il cambio di branch aggiorna i file su disco. Per ripristinare il servizio di riferimento salva le modifiche della prova e dai questi comandi. La chiave e il volume esterno restano al loro posto.
 
 ```powershell
@@ -120,10 +122,11 @@ $headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\api-key.txt).Trim(
 Invoke-RestMethod "$api/health"
 (Invoke-RestMethod "$api/v1/models" -Headers $headers).data.id
 (Invoke-RestMethod "$api/props" -Headers $headers).default_generation_settings.n_ctx
+(Invoke-RestMethod "$api/props" -Headers $headers).is_sleeping
 curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" --data-binary "@chat.json" "$api/v1/chat/completions"
 ```
 
-Attendi `ok`, `qwen4`, `262144` e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
+Controlla `ok`, `qwen4`, `262144`, lo stato di sospensione (`False` appena avviato) e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
 
 ```powershell
 $chat = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\chat.json
@@ -176,6 +179,9 @@ Il file [chat.json](chat.json) è la prima richiesta dopo l'avvio. Seguono i due
 
 | Motore e richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
 |---|---:|---:|---:|---:|---:|
+| Tandem con sospensione · chat | 87 (0) | 208 | 32,1 | 42,0 | 7,65 s |
+| Tandem con sospensione · richiesta di `read_file` | 262 (0) | 46 | 177,3 | 42,8 | 2,54 s |
+| Tandem con sospensione · correzione | 348 (307) | 613 | 70,4 | 43,6 | 14,62 s |
 | Tandem statico · chat | 87 (0) | 239 | 19,6 | 31,6 | 11,98 s |
 | Tandem statico · richiesta di `read_file` | 262 (0) | 44 | 129,8 | 44,1 | 3,02 s |
 | Tandem statico · correzione | 346 (305) | 244 | 89,3 | 45,5 | 5,81 s |
@@ -183,11 +189,11 @@ Il file [chat.json](chat.json) è la prima richiesta dopo l'avvio. Seguono i due
 | llama.cpp b13559 · richiesta di `read_file` | 262 (0) | 48 | 83,5 | 39,0 | 4,47 s |
 | llama.cpp b13559 · correzione | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s |
 
-Con Tandem v0.7.3 `b0-24fcb784` il caricamento è durato 12,1 s. La chat ha indicato le 11:30 e l'agente ha richiesto il percorso corretto, proposto un ciclo che restituisce anche zero e fornito due assert validi. Controllo manuale su un esempio. Il codice non è stato eseguito. La differenza rispetto a llama.cpp `b13559-6a72ead81` è piccola rispetto alla variabilità possibile. I tempi dipendono anche dalla lunghezza della risposta e dallo stato della cache disco.
+Tandem v0.7.3 `b0-24fcb784` usa la stessa ripartizione fissa nei due branch. Il caricamento ha richiesto 10,2 s sul branch con sospensione e 12,1 s su `prova/tandem-q2k-statico`. Le misure iniziano dopo il caricamento. La sospensione non accelera la generazione. La chat ha indicato le 11:30 e l'agente ha richiesto il percorso corretto, proposto un ciclo che restituisce anche zero e fornito due assert validi. Controllo manuale su un esempio. Il codice non è stato eseguito. La differenza rispetto a llama.cpp `b13559-6a72ead81` è piccola rispetto alla variabilità possibile. I tempi dipendono anche dalla lunghezza della risposta e dallo stato della cache disco.
 
-In un'altra richiesta di chat a modello caldo, con `temperature: 0`, 87 token in ingresso e 230 generati, abbiamo misurato 62,9 tok/s in lettura e 44,6 tok/s in generazione. Solo impostare il campionamento greedy si è quindi rivelato insufficiente per avvicinarsi ai numeri degli autori.
+Su `prova/tandem-q2k-statico`, in un'altra richiesta di chat a modello caldo, con `temperature: 0`, 87 token in ingresso e 230 generati, abbiamo misurato 62,9 tok/s in lettura e 44,6 tok/s in generazione. Solo impostare il campionamento greedy si è quindi rivelato insufficiente per avvicinarsi ai numeri degli autori.
 
-**Input lungo.** Con 16.316 token nuovi e 17 generati, Tandem ha letto 338,0 tok/s e generato 33,6 tok/s. Il primo frammento di risposta è arrivato dopo 48,32 s, il testo visibile dopo 48,60 s. Il modello ha recuperato esattamente il codice richiesto. Il test usa un testo sintetico ripetitivo a server caldo. Non è stato eseguito un test con la finestra quasi piena. Per ripetere il controllo di recupero con il profilo chat, nella stessa finestra di PowerShell usa questi comandi. I tempi nella risposta sono quelli del server. Per la latenza del primo frammento usa un client in streaming.
+**Input lungo su `prova/tandem-q2k-statico`.** Con 16.316 token nuovi e 17 generati, Tandem ha letto 338,0 tok/s e generato 33,6 tok/s. Il primo frammento di risposta è arrivato dopo 48,32 s, il testo visibile dopo 48,60 s. Il modello ha recuperato esattamente il codice richiesto. Il test usa un testo sintetico ripetitivo a server caldo. Non è stato eseguito un test con la finestra quasi piena. Per ripetere il controllo di recupero con il profilo chat, nella stessa finestra di PowerShell usa questi comandi. I tempi nella risposta sono quelli del server. Per la latenza del primo frammento usa un client in streaming.
 
 ```powershell
 $request = Get-Content -Raw .\chat.json | ConvertFrom-Json
@@ -204,7 +210,7 @@ Verificati lo slot CUDA, `/health`, `/v1/models`, HTTP 401 senza chiave e lo str
 
 ### Ripetizione e memoria di Windows
 
-Al secondo avvio della stessa configurazione il modello si è caricato in 14,1 s. Chat e coding hanno restituito di nuovo i risultati previsti. In un caso il modello ha proposto anche una seconda implementazione, benché la richiesta ne prevedesse una. Il client deve verificare le modifiche.
+Al secondo avvio di `prova/tandem-q2k-statico` il modello si è caricato in 14,1 s. Chat e coding hanno restituito di nuovo i risultati previsti. In un caso il modello ha proposto anche una seconda implementazione, benché la richiesta ne prevedesse una. Il client deve verificare le modifiche.
 
 | Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
 |---|---:|---:|---:|---:|---:|
@@ -212,15 +218,19 @@ Al secondo avvio della stessa configurazione il modello si è caricato in 14,1 s
 | Richiesta di `read_file` | 262 (0) | 46 | 107,2 | 41,4 | 3,74 s |
 | Correzione | 348 (307) | 297 | 78,5 | 43,8 | 7,32 s |
 
-Con il modello caricato, Windows è arrivato al 97–98% del [limite di memoria impegnabile](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows). Il margine rilevato è di circa 650–810 MiB, con circa 3,3 GiB di RAM fisica disponibile e file di paging automatico. Il margine può variare con gli altri programmi. Questo profilo trattiene il modello anche a riposo. Usa `docker compose stop llm` per liberare risorse e `docker compose start llm` per riavviarlo.
+Con il modello caricato, Windows è arrivato al 97–98% del [limite di memoria impegnabile](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows). Il margine rilevato è di circa 650–810 MiB, con circa 3,3 GiB di RAM fisica disponibile e file di paging automatico. Il margine può variare con gli altri programmi. Il profilo `prova/tandem-q2k-statico` trattiene il modello anche a riposo. Usa `docker compose stop llm` per liberare risorse e `docker compose start llm` per riavviarlo.
+
+### Verifica della sospensione sul branch corrente
+
+Con `--sleep-idle-seconds 180`, il controllo autenticato di `/props` è passato da `is_sleeping: false` a `true` senza arrestare il container. `/health` è rimasto disponibile. L'uso complessivo della GPU è sceso da 14.781 a 722 MiB e il margine di memoria impegnabile di Windows è passato da 666 a 16.748 MiB. Alla successiva POST con `chat.json` Tandem ha ricaricato il modello, risposto correttamente e riportato `is_sleeping: false`. Il tempo complessivo, incluso il risveglio, è stato di 16,84 s per 87 token di input e 145 generati, rispettivamente 53,4 e 43,2 tok/s. Al risveglio il margine di memoria impegnabile è ridisceso a 512 MiB. La sospensione aiuta solo tra le sessioni.
 
 ### Cosa è cambiato tra le prove
 
 - `prova/tandem-q2k` usa la cache automatica degli esperti. Nel caricamento diagnostico la cache GPU è 6.847 MiB su 12.480 MiB. I buffer KV misurano 2.720 e 680 MiB. La chat genera 3,6 tok/s e la correzione 9,2 tok/s. Durante la correzione Docker riportava già 152 GB di letture cumulative del container, contro 21,9 GB dopo i test brevi con la ripartizione fissa. Il contatore non misura direttamente i byte fisici letti dall'SSD.
-- `prova/tandem-q2k-wsl` riduce il microbatch e porta la cache a 7.360 MiB. Tandem rinuncia al blocco di RAM richiesto perché non riconosce la mappatura del primo tensore degli esperti. Solo verifica dell'avvio.
+- `prova/tandem-q2k-wsl` riduce il microbatch e porta la cache a 7.360 MiB. Tandem rinuncia al blocco di RAM richiesto perché non riconosce la mappatura del primo tensore degli esperti. Il codice [verifica che il tensore stia interamente in una regione di memoria](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/src/llama-moe-cache.cpp#L1069-L1105). Solo verifica dell'avvio.
 - `prova/tandem-q2k-freq` privilegia gli esperti frequenti. La chat genera 3,8 tok/s e la correzione 7,6 tok/s.
 - `prova/tandem-q2k-16k` cambia solo la finestra della prima prova automatica. Con 16.384 token, la prima chat scende a 2,8 tok/s e la stessa richiesta a caldo con temperatura zero sale a 32,7 tok/s. Il server segnala ancora la mancata creazione del blocco di RAM degli esperti.
-- `prova/tandem-q2k-mmap` disattiva `--lazy-mode` nella variante WSL. L'area di RAM si attiva, ma restano disponibili 3.725 posti su 4.203 necessari. Il primo turno chat genera 5,3 tok/s. Prova interrotta per la pressione sulla memoria di Windows durante il secondo turno di coding.
+- `prova/tandem-q2k-mmap` disattiva [la gestione delle letture su richiesta](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/src/llama-mmap.cpp#L724-L749) con `--lazy-mode off` nella variante WSL. L'area di RAM si attiva, ma restano disponibili 3.725 posti su 4.203 necessari. Il primo turno chat genera 5,3 tok/s. Prova interrotta per la pressione sulla memoria di Windows durante il secondo turno di coding.
 - `prova/llama-cpp-q2k-profili` contiene le misure del confronto con l'immagine ufficiale di llama.cpp. Rimane il riferimento se si vuole evitare un fork.
 
 ## Come usa Qwen4 la RTX 5070 Ti del progetto Tandem
@@ -240,7 +250,7 @@ $image = docker compose config --images
 docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
 ```
 
-Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-statico` mantiene la finestra da 262.144 token.
+Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-idle` mantiene la finestra da 262.144 token.
 
 ## Provenienza e limiti di sicurezza
 
@@ -254,6 +264,8 @@ Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np
 Q2_K quantizza a 2 bit alcuni tensori degli esperti e ne conserva altri a precisione superiore. Può perdere accuratezza rispetto a Q4_K_M. Per la [calibrazione](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF#notes) ggml-org ha usato la [matrice di pcuenq](https://huggingface.co/pcuenq/qwen4-imatrix). Quella matrice non serve a runtime. Gli SHA-256 verificano la corrispondenza con i file pubblicati. Non certificano i dati di addestramento o l'intero processo di conversione.
 
 Il container legge il volume in sola lettura e gira senza privilegi di root. `--offline` evita download automatici del server. La rete Docker mantiene la possibilità di uscire verso Internet. L'ascolto su `0.0.0.0` è interno al container. [La porta pubblicata da Docker](https://docs.docker.com/engine/network/port-publishing/) è limitata a `127.0.0.1`. Usa una versione recente di Docker Engine (28 o superiore). Non esporre questa API HTTP in LAN.
+
+La build locale usata per le prove ha prodotto un eseguibile `tandem-server` con SHA-256 `08cd5f15a0330d5ab6cc30ab175c76a0021c4a1045db197d4b3ac614d9bd63fb`. Per verificare la copia presente sul PC puoi usare `docker run --rm --network none --entrypoint sha256sum $image /usr/local/bin/tandem-server`.
 
 La build esclude chiave e pesi dal contesto con [.dockerignore](.dockerignore). La compilazione avviene senza rete, senza UI precompilata e senza esecuzione di sottoprocessi integrata nel server. Il download dei pacchetti APT usa gli indici firmati correnti. Un'altra build può quindi produrre un'immagine diversa. Il controllo dell'archivio rileva cambiamenti rispetto al file verificato, senza garantire l'affidabilità del fork.
 

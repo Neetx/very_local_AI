@@ -30,6 +30,7 @@ services:
       --api-key-file /run/secrets/api_key
       --offline --cors-origins localhost --no-ui --no-slots
       --parallel 1 --ctx-size 262144
+      --sleep-idle-seconds 180
       --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
       --load-mode mmap --lazy-mode on
       --n-cpu-moe 17 --spec-type none
