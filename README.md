@@ -1,6 +1,6 @@
 # Qwen4 su RTX 5070 Ti con tandem.cpp
 
-Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) con **Qwen4-35B-A3B Q2_K** e un solo servizio Docker. Chat e coding agent condividono uno slot da **262.144 token**. Una richiesta lunga tiene occupato lo slot fino alla fine.
+Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) con **Qwen4-35B-A3B Q2_K** e un solo servizio Docker. Chat e coding agent condividono uno slot da **16.384 token**. Una richiesta lunga tiene occupato lo slot fino alla fine.
 
 | Impostazione del client OpenAI | Valore |
 |---|---|
@@ -9,7 +9,22 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+## Controllo a contesto ridotto
+
+Questa è una prova temporanea su `prova/tandem-q2k-16k`. Rispetto a `prova/tandem-q2k` cambia solo `--ctx-size` nel servizio. Per non superare la finestra, l'esempio di coding riduce anche i propri limiti. Per lavorare a 262.144 token usa `prova/tandem-q2k-statico`.
+
+Tandem v0.7.3 `b0-24fcb784`, Q2_K, slot CUDA da 16.384 token, avvio in 13,5 s. Il server ha segnalato che il primo tensore degli esperti non era riconosciuto come mappato da file. La cache GPU è attiva ma il blocco di appoggio in RAM non è stato creato. Verificati `/health`, modelli, POST anonima 401, streaming, ragionamento limitato a 32 e interruzione a 8 token. L'orario e la correzione con i due assert sono corretti.
+
+| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
+|---|---:|---:|---:|---:|---:|
+| Chat | 87 (0) | 147 | 7,1 | 2,8 | 63,63 s |
+| Richiesta di `read_file` | 262 (0) | 49 | 24,1 | 2,4 | 31,41 s |
+| Correzione | 351 (310) | 362 | 7,0 | 11,3 | 37,83 s |
+| Stessa chat a caldo con `temperature: 0` | 87 (0) | 208 | 18,3 | 32,7 | 11,18 s |
+
+Le singole misure non isolano l'effetto del campionamento dal riscaldamento delle cache. Ridurre la finestra da solo non risolve il rallentamento iniziale.
+
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-16k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
@@ -30,14 +45,14 @@ docker compose ps
 
 | Richiesta | `reasoning_effort` | `reasoning_budget_tokens` | `max_tokens` | Input massimo con l'intera risposta riservata |
 |---|---|---:|---:|---:|
-| [Chat](chat.json), predefinita | `low` | 2.048 | 8.192 | 253.952 |
-| [Coding agent](coding-agent.json) | `high` | 8.192 | 32.768 | 229.376 |
+| [Chat](chat.json), predefinita | `low` | 2.048 | 8.192 | 8.192 |
+| [Coding agent](coding-agent.json) | `high` | 4.096 | 8.192 | 8.192 |
 
 Incolla i tre campi della riga scelta nel corpo JSON di **ogni** POST. Il server usa la riga chat se il client omette i campi. Per un agente che usa un SDK OpenAI con `extra_body` passa `reasoning_budget_tokens` in quel dizionario. Se il client scarta l'estensione, resta il budget di 2.048 anche inviando `high`. Evita `medium` con il template di questo modello.
 
 - [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B#thinking-control) può rispondere direttamente ai compiti semplici. `low` privilegia la rapidità, `high` lascia più spazio per valutare codice e risultati degli strumenti. I due profili usano i parametri di campionamento suggeriti da Qwen per il ragionamento.
 - Il [budget di ragionamento](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/common/reasoning-budget.cpp) si applica a ciascun blocco. Il [limite totale](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/server-context.cpp#L2313) include ragionamento, testo finale e richieste di strumenti. Sono valori per singola risposta, modificabili dal client. Non costituiscono quote rigide di sessione.
-- Conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Per il coding tieni l'input formattato sotto 220.000 token e comprimi la cronologia prima del turno successivo. Usa lo streaming per risposte lunghe. Con `finish_reason: length` controlla che il testo sia completo e scarta eventuali chiamate a funzione troncate.
+- Conta anche template, istruzioni, cronologia, schemi JSON e risultati degli strumenti. Per il coding tieni l'input formattato sotto 8.000 token e comprimi la cronologia prima del turno successivo. Usa lo streaming per risposte lunghe. Con `finish_reason: length` controlla che il testo sia completo e scarta eventuali chiamate a funzione troncate.
 - `--reasoning-format deepseek` separa `reasoning_content` dal testo finale. Mostra solo `content` e gestisci `tool_calls` nel client. Il server non esegue azioni sul PC.
 
 ## 1. Prima installazione
@@ -123,7 +138,7 @@ Invoke-RestMethod "$api/health"
 curl.exe -sS -o NUL -w "%{http_code}" -H "Content-Type: application/json" --data-binary "@chat.json" "$api/v1/chat/completions"
 ```
 
-Attendi `ok`, `qwen4`, `262144` e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
+Attendi `ok`, `qwen4`, `16384` e `401`. L'ultima richiesta è volutamente priva di chiave. Invia la stessa richiesta autenticata e verifica testo finale, conteggi e velocità.
 
 ```powershell
 $chat = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -InFile .\chat.json
@@ -160,7 +175,7 @@ Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker co
 
 Sul PC di riferimento Windows 11 Pro usa un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB con driver 610.88. La VM di Docker vede 7,71 GiB di RAM. La prova usa WSL 3.0.5 in modalità WSL 2, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1.
 
-Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria con caricamento su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 262.144 token occupa circa 2,66 GiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 1024` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
+Il [file Compose](compose.yaml) abilita Flash Attention, cache KV `q8_0`, pesi mappati in memoria con caricamento su richiesta e sei thread CPU. La tabella di embedding PLE occupa circa 10,73 GiB. La sola cache K+V a 16.384 token occupa circa 170 MiB, prima degli indici e dei buffer. Il [launcher di Tandem](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/tools/server/tandem-main.cpp) sceglie quanto spazio dedicare agli esperti sulla GPU. `--moe-cache-margin-mib 1024` riserva un margine per il desktop. Per controllare il piano senza avviare un secondo server, usa questi comandi a servizio fermo.
 
 ```powershell
 $cfg = docker compose config --format json | ConvertFrom-Json
@@ -168,7 +183,7 @@ $paramsT = [string[]]$cfg.services.llm.command
 docker run --rm --pull never --network none --gpus all --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
-### Risultati del 21 dicembre 2026
+### Risultati a 262k del 21 dicembre 2026
 
 Il piano della build `b0-24fcb784` (v0.7.3) ha riconosciuto i tre GGUF come un unico MoE da 256 esperti e ha aggiunto `-ngl 99 -cmoe --moe-cache-mib auto`. Il modello si è caricato in 17,4 secondi. Il servizio usa `stop_grace_period: 90s` per permettere a Docker di terminare il server anche dopo una lunga inattività.
 

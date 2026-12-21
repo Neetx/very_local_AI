@@ -8,6 +8,8 @@
 
 ## Contratto del servizio
 
+- Eccezione di controllo solo su `prova/tandem-q2k-16k`. La finestra è 16.384, il coding agent usa 4.096 token di ragionamento e 8.192 totali. Le regole seguenti con i valori più alti descrivono il servizio da ripristinare al termine del confronto.
+
 - Mantieni un solo servizio Compose (`llm`), la GPU NVIDIA, il modello `qwen4` e la base URL `http://127.0.0.1:8080/v1`. La macchina di riferimento ha 16 GB di VRAM e 16 GB di RAM. Parti da un solo slot, 262.144 token totali e solo testo.
 - `compose.yaml` contiene la configurazione effettiva. `README.md` deve permettere di riprodurla a mano da PowerShell. Mantieni comandi Docker standard. Non introdurre script di avvio, installatori personalizzati, proxy o wrapper.
 - Su Windows usa Docker Desktop con WSL 2 e container Linux. Se il backend segnala `WslVirtualMachinePlatformNotEnabled` dopo l'installazione di WSL, controlla il riavvio pendente. Lascia all'utente riavvio e accettazione dei contratti.

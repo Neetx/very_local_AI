@@ -29,7 +29,7 @@ services:
       --host 0.0.0.0 --port 8080
       --api-key-file /run/secrets/api_key
       --offline --cors-origins localhost --no-ui --no-slots
-      --parallel 1 --ctx-size 262144
+      --parallel 1 --ctx-size 16384
       --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
       --load-mode mmap --lazy-mode on
       --moe-cache-margin-mib 1024 --spec-type none
