@@ -1,8 +1,10 @@
-# Qwen4 su RTX 5070 Ti con tandem.cpp
+# Tandem con gli stessi GGUF Q2_K di llama.cpp a 262k
 
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
-La correzione con ripartizione statica ha richiesto 4,55 s dopo il turno di richiesta del file da 3,30 s. I tre registri usano 144 token di uscita ciascuno. I risultati storici del registro più corto con un solo codice sono riportati separatamente.
+[Confronto a pesi identici](Q2_K.md) · [Procedura per i cinque turni](CACHE.md#preparare-la-sessione)
+
+Il ramo parte da `9b85823` e aggiunge persistenza esplicita, mantenendo la ripartizione degli esperti della prova statica. I file [SHA256SUMS](SHA256SUMS), [chat.json](chat.json) e [coding-agent.json](coding-agent.json) sono identici a quelli di `prova/llama-cpp-cache-262k`. Nessun modello ausiliario o MTP. I dati dei profili precedenti sono riportati nelle sezioni storiche.
 
 Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) con **Qwen4-35B-A3B Q2_K** e un solo servizio Docker. Chat e coding agent condividono uno slot da **262.144 token**. Una richiesta lunga tiene occupato lo slot fino alla fine.
 
@@ -13,7 +15,7 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-confronto-262k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e passa al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
+**Se hai già il volume e la chiave di `main`**, apri PowerShell nella cartella del repository, passa a `prova/tandem-q2k-cache-262k` ed esegui il [passo 2](#2-compila-il-server). Salta la copia dei pesi, ricontrolla i tre hash e prepara il [volume di stato](#volume-per-il-prefisso-sintetico) prima di passare al [passo 4](#4-avvia-e-verifica). Se il servizio è già attivo, vai ai [profili](#profili-per-chat-e-coding-agent).
 
 ## Un branch per ogni prova
 
@@ -21,7 +23,7 @@ Prima di ogni esperimento crea un branch `prova/<motore>-<variante>`. Se vuoi ca
 
 - `main` conserva la versione di riferimento e la ricerca sui cinque motori. La prima prova è nel commit `a636019`.
 - `prova/llama-cpp-confronto-262k` conserva il confronto su llama.cpp con i due profili attivi. Per ripristinarlo usa `git switch prova/llama-cpp-confronto-262k` e `docker compose up -d`.
-- `prova/tandem-q2k-confronto-262k` è la configurazione di questo README. I nomi degli altri branch di Tandem sono riferimenti storici alle configurazioni archiviate e sono descritti nelle [misure locali](#configurazione-e-misure-locali).
+- `prova/tandem-q2k-cache-262k` è la configurazione di questo README. I nomi degli altri branch di Tandem sono riferimenti storici alle configurazioni archiviate e sono descritti nelle [misure locali](#configurazione-e-misure-locali).
 - Il cambio di branch aggiorna i file su disco. Per ripristinare il servizio di riferimento salva le modifiche della prova e dai questi comandi. La chiave e il volume esterno restano al loro posto.
 
 ```powershell
@@ -109,6 +111,26 @@ Procedi solo se compaiono **tre righe con `OK`** e `$LASTEXITCODE` vale `0`. Se 
 
 I due comandi di popolamento usano `--user 0:0` per scrivere nel volume vuoto. La verifica e il servizio leggono i file come `1000:1000`. Non copiare nulla sul volume se contiene già i pesi.
 
+### Volume per il prefisso sintetico
+
+I tre file del volume `qwen4-models` sono quelli di llama.cpp. Il volume di stato è privato di questa versione di Tandem. Non caricare file salvati con un’altra build o da terzi. Memorizza solo il prefisso sintetico descritto in [CACHE.md](CACHE.md#preparare-il-prefisso). I token permettono di risalire al testo. Il salvataggio e il ripristino sono manuali.
+
+Se il volume esiste già, esegui le prime due assegnazioni e solo l’ultimo controllo con `stat`. Per crearlo da zero usa l’immagine verificata.
+
+```powershell
+$image = docker compose config --images
+$state = 'qwen4-tandem-kv-073'
+if ($state -in (docker volume ls -q)){throw 'volume esistente'}
+docker volume create $state
+if($LASTEXITCODE){throw 'volume'}
+docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "${state}:/state" --entrypoint /usr/bin/install $image -d -m 700 -o 1000 -g 1000 /state/slots
+if($LASTEXITCODE){throw 'permessi'}
+docker run --rm --pull never --network none --user 1000:1000 -v "${state}:/state:ro" --entrypoint stat $image -c "%a %u:%g" /state/slots
+if($LASTEXITCODE){throw 'stat'}
+```
+
+Prima di avviare verifica `700 1000:1000`. L’utente 0 è usato esclusivamente durante la creazione della directory. L’utente del servizio resta 1000.
+
 ## 4. Avvia e verifica
 
 ```powershell
@@ -160,6 +182,10 @@ Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve con
 
 Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker compose up -d --no-build`.
 
+## Come ripetere il ciclo da cinque turni
+
+Con il servizio pronto prepara la sessione sintetica come descritto in [CACHE.md](CACHE.md#preparare-la-sessione). Usa i blocchi di llama.cpp per la [preparazione del prefisso](CACHE.md#preparare-il-prefisso) e il [ripristino](CACHE.md#ripristinare-lo-slot) con il nome del file che hai effettivamente creato **in questo volume**. Dopo il ripristino riprendi dai [turni di coding](CACHE.md#turni-di-coding). Per i parametri e i controlli specifici di Tandem consulta [Q2_K.md](Q2_K.md).
+
 ## Configurazione e misure locali
 
 Sul PC di riferimento Windows 11 Pro usa un Ryzen 5 3600, 16 GiB DDR4 a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB con driver 610.88. La VM di Docker vede 7,71 GiB di RAM. La prova usa WSL 3.0.5 in modalità WSL 2, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1.
@@ -174,7 +200,7 @@ $paramsT = [string[]]$cfg.services.llm.command
 docker run --rm --pull never --network none --gpus all --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
-### Risultati del 21 dicembre 2026
+### Risultati storici del 21 dicembre 2026
 
 Il file [chat.json](chat.json) è la prima richiesta dopo l'avvio. Seguono i due turni del [coding agent](coding-agent.json) descritti al passo 4. Le misure usano Q2_K e uno slot da 262.144 token. Ogni riga è una chiamata, con campionamento e senza seed fissato. La velocità di lettura riguarda solo l'input nuovo. Quella di generazione include il ragionamento. I tempi sono misurati dal client.
 
@@ -244,7 +270,7 @@ $image = docker compose config --images
 docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
 ```
 
-Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-confronto-262k` mantiene la finestra da 262.144 token.
+Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il branch del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `prova/tandem-q2k-cache-262k` mantiene la finestra da 262.144 token.
 
 ## Provenienza e limiti di sicurezza
 

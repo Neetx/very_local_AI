@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - weights:/models:ro
+      - state:/state
     secrets:
       - api_key
     user: "1000:1000"
@@ -34,13 +35,18 @@ services:
       --load-mode mmap --lazy-mode on
       --n-cpu-moe 17 --spec-type none
       --batch-size 512 --ubatch-size 128
-      --cache-ram 0 --no-cache-idle-slots --ctx-checkpoints 2
+      --cache-prompt --cache-ram 0 --no-cache-idle-slots
+      --ctx-checkpoints 2 --no-context-shift
+      --slot-save-path /state/slots/
       --threads 6
       --jinja --reasoning auto --reasoning-format deepseek
       --reasoning-effort low --reasoning-budget 2048 --n-predict 8192
       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
 
 volumes:
+  state:
+    name: qwen4-tandem-kv-073
+    external: true
   weights:
     name: qwen4-models
     external: true

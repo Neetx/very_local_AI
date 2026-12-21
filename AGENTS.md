@@ -15,6 +15,13 @@
 - Su Windows usa Docker Desktop con WSL 2 e container Linux. Se il backend segnala `WslVirtualMachinePlatformNotEnabled` dopo l'installazione di WSL, controlla il riavvio pendente. Lascia all'utente riavvio e accettazione dei contratti.
 - Mantieni il ragionamento attivo. I valori predefiniti per la chat sono `low`, 2.048 token per blocco di ragionamento e 8.192 totali per risposta. Per il coding agent invia `high`, 8.192 e 32.768 nella richiesta. Allinea [chat.json](chat.json), [coding-agent.json](coding-agent.json), Compose e README. Il totale include i token di ragionamento e delle chiamate a funzione. Riserva spazio nel contesto per la risposta e per i risultati degli strumenti al turno successivo.
 
+## Confronto Q2_K a 262k
+
+- In `prova/tandem-q2k-cache-262k` usa la stessa ripartizione statica con 17 strati di esperti sulla CPU e `--spec-type none`. Prima del caricamento confronta SHA256SUMS e i file dei profili con `prova/llama-cpp-cache-262k`. Usa gli stessi tre GGUF nel volume `qwen4-models`. Non sostituire i pesi con Q4, NVFP4 o versioni arrotondate.
+- Il volume `qwen4-tandem-kv-073` contiene solo lo stato di Tandem. Directory `/state/slots` privata dell'utente 1000 con permessi 0700. Usa 0600 per il file. Non sovrascrivere stati preesistenti. Non trasferire file fra versioni o motori. Non salvare chat, output, ragionamento, segreti o altri dati privati.
+- Prepara il solo prefisso sintetico di 260.768 token prima delle risposte come descritto in [CACHE.md](CACHE.md#preparare-il-prefisso). Mantieni un solo slot e un solo client. Verifica gli endpoint degli slot con e senza chiave. Dopo aver ricreato il container verifica `n_saved`, `n_restored`, `cache_n`, `prompt_n` e i token di cache della risposta. Conserva la cronologia in memoria per i cinque turni e simula esclusivamente il tool dichiarato.
+- Annota tempi e limiti in [Q2_K.md](Q2_K.md) e aggiorna [RISULTATI.md](RISULTATI.md). Separa la prova a GGUF identici dal ramo di compatibilità Basalt. I tempi di ripristino dello slot sono esterni alle POST su Tandem e llama.cpp. Confronta il totale dal servizio pronto.
+
 ## Sicurezza e dati locali
 
 - Conserva il binding a `127.0.0.1`, l'autenticazione tramite secret, l'utente senza privilegi, il filesystem e il volume dei pesi in sola lettura. Non attivare strumenti, MCP, accesso alla shell o download automatici del server.

@@ -1,5 +1,30 @@
 # Qwen4 sulla RTX 5070 Ti · Confronto locale
 
+## Confronto a pesi invariati
+
+[Q2_K.md](Q2_K.md) confronta llama.cpp b13559 e Tandem 0.7.3 statico sui tre GGUF di ggml-org con SHA-256 identici. Cinque turni dopo ripristino in **26,763 s con llama.cpp e 58,223 s con Tandem**. Ultimo turno da 262.000 token di ingresso e 144 di uscita a 41,59 e 25,15 tok/s. Primo prefill da 260.768 token a 225,81 e 262,77 tok/s. Il caso Basalt NVFP4 qui sotto e le altre combinazioni di pesi misurano il profilo completo. La loro differenza non è attribuibile al solo motore.
+
+## Coding in cinque turni a 262.144 token
+
+**Con il prefisso già su disco llama.cpp ha impiegato 26,763 s e Basalt 58,240 s.** Sulla prima richiesta entrambi hanno usato 260.768 token di cache su 260.800. La quinta ha raggiunto 262.000 token di ingresso e 144 di uscita. Le durate includono il ripristino dello stato e le risposte del modello. L’avvio del servizio è separato.
+
+| Prova | llama.cpp Q2_K | Basalt NVFP4 |
+|---|---:|---:|
+| Preparazione iniziale del prefisso, salvataggio incluso | 19 min 19 s | circa 2 min 6 s |
+| Cache su disco | 3,50 GiB | 1,77 GiB |
+| Primo token dopo il riavvio a modello pronto | 5,503 s | 4,689 s |
+| Primo frammento di chiamata allo strumento | 6,823 s | 9,021 s |
+| Generazione ultimo turno | 41,59 tok/s | 21,30 tok/s |
+| Cinque turni dopo ricreazione, ticket originale | 26,763 s | 58,240 s |
+| Cinque turni con ripristino, ticket modificato | 28,102 s | 65,079 s |
+| Cinque turni con stato già attivo, ticket originale | 22,958 s | 46,496 s |
+
+La preparazione iniziale è molto più breve su Basalt. Se il prefisso resta stabile, llama.cpp termina prima i cinque turni. Le risposte del ciclo principale contano rispettivamente 566 e 694 token. Il controllo finale sui tre risultati e il recupero dei codici sono riusciti per entrambi nel ciclo principale. La correzione Basalt ha raggiunto il limite del turno e non è stata convalidata. Le prove sono sintetiche e non misurano il completamento autonomo di una modifica su un progetto reale.
+
+Il [confronto della cache](CACHE.md) documenta i branch `prova/llama-cpp-cache-262k` e `prova/basalt-cache-262k`, i tempi da client e le metriche da disco. Il [confronto precedente](CACHE.md#confronto-storico-con-basalt-senza-persistenza) usava `prova/basalt-confronto-262k` senza persistenza. In quel caso Basalt richiedeva 180,445 s per ripartire dopo la ricreazione.
+
+## Richieste singole e coding in due turni
+
 **Basalt ha completato la prova da 262.144 token in 141,00 s.** llama.cpp ha generato quasi il doppio dei token al secondo, ma ha impiegato 1.037,13 s solo per arrivare al primo token. Per una richiesta nuova a finestra piena la lettura del prompt domina il tempo totale.
 
 Windows 11, Docker Desktop 4.103.0 su WSL 2, Ryzen 5 3600, 16 GB di RAM DDR4, RTX 5070 Ti da 16 GB con driver 610.88 e SSD NVMe. Prove locali del 21 dicembre 2026 con Qwen4-35B-A3B già caricato. Sono esclusi download, compilazione, avvio del server e conteggio preliminare dei token.
