@@ -21,11 +21,18 @@ services:
       - /tmp:rw,nosuid,nodev,size=256m,mode=1777
     environment:
       HOME: /tmp
+      # Leggi per strato, mantenendo in RAM solo un blocco del prompt.
+      LLAMA_LAYER_MAJOR: "1"
+      LLAMA_MOE_STREAM: "2"
+      LLAMA_MOE_STREAM_READ: "1"
+      LLAMA_MOE_STREAM_BOUNCE_MIB: "64"
+      LLAMA_MTP_UBATCH: "512"
+      LLAMA_MOE_ARENA_RESERVE_MIB: "3584"
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
 
-    # tandem-server calcola la cache MoE, i batch e i parametri della testa MTP.
+    # tandem-server calcola la cache MoE e i parametri della testa MTP.
     # Il piano va verificato con --tandem-plan prima dell'avvio.
     command: >-
       --model /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
@@ -36,8 +43,8 @@ services:
       --offline --cors-origins localhost --no-ui --no-slots
       --parallel 1 --ctx-size 262144 --no-context-shift
       --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
-      --load-mode mmap --lazy-mode auto --cache-ram 0
-      --threads 6
+      --load-mode mmap --lazy-mode auto --cache-ram 0 --ctx-checkpoints 0
+      --batch-size 8192 --ubatch-size 2048 --threads 6
       --jinja --reasoning auto --reasoning-format deepseek
       --reasoning-effort low --reasoning-budget 2048 --n-predict 8192
       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0

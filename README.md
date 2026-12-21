@@ -1,6 +1,6 @@
 # Qwen4 su Tandem con Unsloth e MTP a 262.144 token
 
-Branch `prova/tandem-udq4-mtp-wsl10-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
+Branch `prova/tandem-udq4-mtp-batch-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
 
 ## Cosa misuriamo
 
@@ -8,13 +8,25 @@ Branch `prova/tandem-udq4-mtp-wsl10-262k`. La prova usa Windows, Docker Desktop,
 
 Prima di modificare WSL controlla `docker ps`, `wsl --list --running` e l'eventuale file `%USERPROFILE%\.wslconfig`. La modifica vale per tutte le distribuzioni. Con il lavoro salvato e gli altri servizi fermi usa `docker desktop stop` e `wsl --shutdown`. Conserva le impostazioni preesistenti. Nella sezione `[wsl2]` imposta `memory=10GB` come da [documentazione Microsoft](https://learn.microsoft.com/it-it/windows/wsl/wsl-config). Esegui `docker desktop start` e `docker info --format '{{.MemTotal}}'`. A fine prova ferma il servizio, Docker Desktop e WSL, ripristina il valore originario o rimuovi solo il file temporaneo se prima era assente e non è cambiato. Riavvia Docker e controlla la memoria prima di caricare un altro motore.
 
-**Fallimento per memoria esaurita** il 21 dicembre 2026. SHA e piano verificati. Il piano confermava UD-Q4_K_XL, testa MTP Q8_0 separata, `--spec-type draft-mtp`, massimo 3 draft e `LLAMA_MOE_DRAFT_CUT=auto`. Caricamento completato, alias `qwen4`, `/health` e `/v1/models` 200, uno slot da 262.144, conteggio preventivo di 262.000 token e HTTP 401 senza credenziali. Il container è terminato con `OOMKilled=true`, codice 137 circa 10 secondi dopo l'inizio della richiesta autenticata. Senza risposta finale non possiamo misurare la velocità. Sul ramo `prova/tandem-udq4-mtp-wsl10-262k` il limite di RAM più basso interrompeva la stessa richiesta dopo circa 8 secondi.
+**Prova a 262.144 token completata** il 21 dicembre 2026 con 16 GB di RAM fisica e RTX 5070 Ti da 16 GB, driver 610.88. Il modello era pronto prima della POST. Controllati i tre SHA-256, il piano MTP e l'alias `qwen4`. HTTP 200 per salute ed elenco modelli, 401 senza credenziali e risposta completa con chiave.
+
+| Input effettivo | Output | Lettura | Generazione | Primo frammento | Testo visibile | Totale client |
+|---:|---:|---:|---:|---:|---:|---:|
+| 262.000 | 144 | 1.014,0 tok/s | **16,64 tok/s** | 258,52 s | 262,97 s | 267,12 s |
+
+Una richiesta. Il server ha confermato 262.000 nuovi token, zero in cache. Il flusso ha raggiunto `[DONE]` e il limite di uscita. Prima riga corretta con i tre codici, spiegazione successiva troncata a 144 token totali. La testa MTP ha proposto 124 token e il modello ne ha accettati 80, circa il 64,5%. Il motore ha impiegato 258,37 s per il prompt e 8,60 s per generare. Non restituisce un conteggio separato del ragionamento in questa prova.
+
+Nessun arresto per esaurimento di memoria. Al termine si osservavano circa 673 GB di letture cumulative del container, zero swap del servizio e 141 MiB di VRAM libera. Le letture Docker non misurano i byte fisici sul dispositivo. In un campione a metà prova Windows disponeva di 488 MiB di RAM libera. Il carico può lasciare poco spazio ad altri programmi. Le varianti con batch automatico avevano interrotto la richiesta per memoria esaurita anche con la stessa VM a 10 GiB.
 
 ## Confronto con il repository Tandem
 
 Gli [autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riportano 266 tok/s con 5070 Ti, i5-12400F, 16 GB di RAM, un client e generazione greedy su v0.7.0. Il loro dato di attesa iniziale a 16k è una prova separata. Il [launcher](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem-run.py) seleziona UD-Q4_K_XL con la testa MTP Q8_0 separata. Qui proviamo quei pesi con una finestra utile da 262.144. WSL e il cgroup mostrano al motore meno di 16 GB. La prova non è una replica del contesto o del sistema operativo degli autori.
 
-Usiamo [v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) perché corregge l'allocazione della cache della testa MTP con contesti lunghi e include `tandem-server`. Il piano nativo evita il launcher Python e non richiede script di avvio. In base alla [guida](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md) usiamo mmap, uno slot e cache RAM aggiuntiva dei prompt disattivata. Il piano automatizza dimensionamento della cache degli esperti, collocazione degli embedding e numero di token anticipati. Non fissiamo i batch a 512/128 e non disattiviamo la predizione speculativa come nelle vecchie prove Q2_K.
+Usiamo [v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) perché corregge l'allocazione della cache della testa MTP con contesti lunghi e include `tandem-server`. Il piano nativo evita il launcher Python e non richiede script di avvio. In base alla [guida](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md) usiamo mmap, uno slot e cache RAM aggiuntiva dei prompt disattivata. Il piano sceglie la cache degli esperti, la collocazione degli embedding e il numero di token anticipati.
+
+Le due varianti con batch automatico hanno esaurito la memoria durante la lettura. Su questa configurazione il [percorso automatico](https://github.com/ewhacc/tandem.cpp/blob/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e/src/llama-context.cpp#L330-L406) può portare il batch alla dimensione dell'intero contesto. Limitiamo ogni blocco a 8.192 token e il relativo microbatch a 2.048. Si legge sempre l'intero input con un solo turno.
+
+`LLAMA_LAYER_MAJOR=1`, `LLAMA_MOE_STREAM=2` e `LLAMA_MOE_STREAM_READ=1` conservano la lettura per strato. Limitiamo a 512 il microbatch MTP e a 64 MiB il buffer di transito delle letture. `LLAMA_MOE_ARENA_RESERVE_MIB=3584` lascia spazio per le altre allocazioni quando viene dimensionata la [memoria per gli esperti](https://github.com/ewhacc/tandem.cpp/blob/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e/src/llama-moe-cache.cpp#L1944-L1951). La cache RAM dei prompt e i checkpoint aggiuntivi sono disabilitati per questa prova.
 
 ## Origine dei file
 
@@ -27,7 +39,7 @@ Usiamo [v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) perch�
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/tandem-udq4-mtp-wsl10-262k
+git switch prova/tandem-udq4-mtp-batch-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
