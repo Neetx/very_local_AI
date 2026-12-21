@@ -1,5 +1,7 @@
 {
   "model": "qwen4",
+  "cache_prompt": true,
+  "chat_template_kwargs": { "preserve_reasoning": true },
   "reasoning_effort": "low",
   "reasoning_budget_tokens": 2048,
   "max_tokens": 8192,

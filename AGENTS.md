@@ -13,6 +13,15 @@
 - Su Windows usa Docker Desktop con WSL 2 e container Linux. Se il backend segnala `WslVirtualMachinePlatformNotEnabled` dopo l'installazione di WSL, controlla il riavvio pendente. Lascia all'utente riavvio e accettazione dei contratti.
 - Mantieni il ragionamento attivo. I valori predefiniti per la chat sono `low`, 2.048 token per blocco di ragionamento e 8.192 totali per risposta. Per il coding agent invia `high`, 8.192 e 32.768 nella richiesta. Allinea [chat.json](chat.json), [coding-agent.json](coding-agent.json), Compose e README. Il totale include i token di ragionamento e delle chiamate a funzione. Riserva spazio nel contesto per la risposta e per i risultati degli strumenti al turno successivo.
 
+## Prova di persistenza
+
+- Ramo `prova/llama-cpp-cache-262k` dal commit `fa7bd62`. Tieni allineati [CACHE.md](CACHE.md), [RISULTATI.md](RISULTATI.md) e il [README](README.md). Il riferimento Basalt è `prova/basalt-confronto-262k`.
+- Mantieni un solo slot attivo, `--cache-prompt`, `--cache-ram 0`, `--ctx-checkpoints 2` e `--slot-save-path /state/slots/`. Lo stato persistente è un’operazione esplicita, separata dalla cache dello slot attivo. Non attivare il salvataggio automatico delle conversazioni private.
+- Il volume esterno `qwen4-llamacpp-kv-b13559` contiene stati solo per questa build e questi pesi. Controlla che la directory nello stato appartenga a 1000:1000 con modalità 0700. Non usare il volume dei pesi per la cache. Non importare stati di terzi e non sostituire i file esistenti.
+- Autorizza solo salvataggi sintetici approvati, prima della generazione. I file possono rivelare il testo originale. Mai salvare messaggi privati, secret, risposte, ragionamento o dump in un file di stato o nel repository. Disabilita GET degli slot e verifica che le operazioni POST richiedano il Bearer.
+- Per dimostrare la persistenza misura prima la preparazione e il salvataggio. Ricrea il container senza cambiare la configurazione, ripristina lo stesso file e invia la prima richiesta senza scaldare il modello con altri messaggi. Confronta `n_saved`, `n_restored`, `timings.cache_n` e i token elaborati di nuovo. Il solo HTTP 200 sul ripristino non dimostra il riuso.
+- Per i test multi-turno mantieni invariati sistema, strumenti e opzioni di template. Accoda i messaggi e rimanda in memoria il contenuto dell’assistente e gli ID degli strumenti. Simula solo il file dichiarato dal benchmark. I limiti brevi della prova a saturazione non cambiano i profili di chat e di coding.
+
 ## Sicurezza e dati locali
 
 - Conserva il binding a `127.0.0.1`, l'autenticazione tramite secret, l'utente senza privilegi, il filesystem e il volume dei pesi in sola lettura. Non attivare strumenti, MCP, accesso alla shell o download automatici del server.

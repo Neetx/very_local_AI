@@ -1,5 +1,13 @@
 # Qwen4 sulla RTX 5070 Ti · Confronto locale
 
+## Coding in cinque turni a 262.144 token
+
+Alla prima sessione con un prefisso nuovo **Basalt ha impiegato 180,445 s** e llama.cpp 1.181,467 s inclusa la preparazione del file. Dopo la ricreazione del container, **llama.cpp ha impiegato 26,763 s** incluso il ripristino di 260.768 token. Il profilo Basalt provato conserva la cache in memoria e riparte da zero dopo la ricreazione. A servizio attivo, i soli turni dal secondo al quinto hanno richiesto 19,344 s su llama.cpp e 47,267 s su Basalt, con risposte di lunghezza diversa.
+
+Il [confronto della cache](CACHE.md) riporta tempi, token al secondo, esiti e comandi di riproduzione sui branch `prova/llama-cpp-cache-262k` e `prova/basalt-confronto-262k`. La quinta richiesta di ciascuna sequenza ha usato 262.000 token di ingresso e 144 di uscita. I tempi escludono l’avvio del servizio.
+
+## Richieste singole e coding in due turni
+
 **Basalt ha completato la prova da 262.144 token in 141,00 s.** llama.cpp ha generato quasi il doppio dei token al secondo, ma ha impiegato 1.037,13 s solo per arrivare al primo token. Per una richiesta nuova a finestra piena la lettura del prompt domina il tempo totale.
 
 Windows 11, Docker Desktop 4.103.0 su WSL 2, Ryzen 5 3600, 16 GB di RAM DDR4, RTX 5070 Ti da 16 GB con driver 610.88 e SSD NVMe. Prove locali del 21 dicembre 2026 con Qwen4-35B-A3B già caricato. Sono esclusi download, compilazione, avvio del server e conteggio preliminare dei token.

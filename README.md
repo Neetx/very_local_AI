@@ -1,8 +1,8 @@
-# Qwen4 sulla RTX 5070 Ti
+# Qwen4 con cache persistente su llama.cpp
 
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
-Con questo profilo llama.cpp ha recuperato tutti i codici su 16.316, 131.072 e 262.000 token di input. Nell’ultima prova ha letto 252,65 tok/s e generato 41,32 tok/s. Il primo token è arrivato dopo 1.037,13 s.
+Branch `prova/llama-cpp-cache-262k`. La conversazione attiva riutilizza il prefisso in memoria. Per conservarlo tra avvii, salva **solo un prefisso approvato** nello slot 0 e ripristinalo esplicitamente dal volume Docker. Il [confronto in cinque turni con Basalt](CACHE.md) separa il tempo richiesto una sola volta dalla latenza dei turni successivi.
 
 Un servizio Docker per chat e coding agent testuali con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
@@ -13,11 +13,11 @@ Un servizio Docker per chat e coding agent testuali con **Qwen4-35B-A3B Q2_K** e
 | Chiave API | Contenuto del file locale `api-key.txt` |
 | Endpoint | `GET /v1/models` e `POST /v1/chat/completions`, anche in streaming |
 
-Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-key.txt` e i tre file in `models`, **parti dal [passo 2](#2-prepara-il-volume)** dopo il riavvio di Windows. Se hai già popolato e verificato il volume, vai al [passo 3](#3-avvia-il-servizio).
+Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-key.txt` e i tre file in `models`, **parti dal [passo 2](#2-prepara-il-volume)** dopo il riavvio di Windows. Se i pesi sono già verificati, prepara prima il [volume della cache](#volume-della-cache). Se anche la cache è pronta, vai al [passo 3](#3-avvia-il-servizio).
 
 ## Un branch per ogni prova
 
-`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per esempio, da `main` puoi usare `git switch -c prova/tandem-q2k`. Se il branch esiste già, usa `git switch prova/tandem-q2k`. La prova iniziale è in `prova/llama-cpp-q2k`. Questo branch, `prova/llama-cpp-q2k-profili`, aggiunge gli stessi profili di `prova/tandem-q2k` per il confronto.
+La configurazione di riferimento è su `main`. Questa prova parte dal profilo `fa7bd62`. Crea un branch `prova/<motore>-<variante>` prima di ogni modifica alla configurazione. Il branch `prova/basalt-confronto-262k` contiene il termine di confronto.
 
 Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
 
@@ -97,6 +97,23 @@ docker run --rm --no-healthcheck --network none --user 1000:1000 -v qwen4-models
 
 Procedi solo se compaiono **tre righe con `OK`** e `$LASTEXITCODE` vale `0`. Se un hash differisce, fermati e riscarica il file dalla revisione indicata. Non correggere il manifest per far passare il controllo.
 
+### Volume della cache
+
+Il volume `qwen4-llamacpp-kv-b13559` deve essere distinto da `qwen4-models`. L’immagine del servizio contiene già `install`. Solo al primo avvio, dopo aver preparato l’immagine, crea una directory privata per l’UID 1000. Se il volume esiste già, verifica proprietario e permessi con l’ultimo comando prima di riutilizzarlo.
+
+```powershell
+$image = docker compose config --images
+$vol='qwen4-llamacpp-kv-b13559'
+if ($vol -in (docker volume ls -q)){throw 'volume già presente, verificare prima di riutilizzare'}
+docker volume create $vol
+if($LASTEXITCODE){throw 'volume'}
+docker run --rm --pull never --no-healthcheck --network none --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "${vol}:/state" --entrypoint /usr/bin/install $image -d -m 700 -o 1000 -g 1000 /state/slots
+if($LASTEXITCODE){throw 'permessi'}
+docker run --rm --pull never --no-healthcheck --network none --user 1000:1000 -v "${vol}:/state:ro" --entrypoint stat $image -c "%a %u:%g" /state/slots
+```
+
+Verifica che il risultato sia `700 1000:1000`. L’UID 0 viene usato solo per creare la directory richiesta nel volume nuovo. Il servizio resta senza privilegi, con filesystem radice e pesi in sola lettura. I file di stato contengono i token del prefisso, dai quali si può ricostruire il testo. Restano nel volume locale anche dopo `docker compose down`. Evita dati privati, log reali, credenziali e cronologie di risposta. Non importare file di stato da altri sistemi.
+
 ## 3. Avvia il servizio
 
 ```powershell
@@ -148,15 +165,29 @@ Il difetto sta in `or -1`, che sostituisce anche lo zero. La correzione deve con
 
 Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker compose up -d`.
 
+## Come riutilizzare il contesto
+
+Con il servizio attivo, il client OpenAI deve inviare lo stesso prefisso e accodare i messaggi del turno successivo. Mantieni invariati sistema, strumenti, template e livello di ragionamento. Rimanda le risposte dell’assistente e gli ID delle chiamate come ricevuti. Conserva l’eventuale ragionamento solo in memoria per la durata del turno di lavoro. Evita data, ora o contatori variabili all’inizio della richiesta.
+
+- Invia `cache_prompt=true` e `chat_template_kwargs.preserve_reasoning=true` per il confronto. Usa una conversazione per volta. La cache non sostituisce la cronologia inviata dal client.
+- Alla prima preparazione completa le [operazioni di salvataggio](CACHE.md#preparare-il-prefisso) con il solo materiale sintetico, prima della chat. Dopo un riavvio carica il file con il [ripristino](CACHE.md#ripristinare-lo-slot). Il server non salva né carica automaticamente una sessione dal disco.
+- Gli endpoint di gestione sono `POST /slots/0?action=save` e `POST /slots/0?action=restore` sulla radice HTTP. Sono specifici di llama.cpp e usano il Bearer locale. Il monitoraggio GET è disabilitato. Non distribuire la chiave a terzi.
+- Se il prefisso è nuovo o cambia la build, la quantizzazione, il template o il formato della cache, crea un nuovo stato. Non sovrascrivere quello precedente. Verifica `usage.prompt_tokens_details.cached_tokens`, `timings.cache_n` e `timings.prompt_n` dopo il primo invio.
+- Per un agente che deve poter generare tutti i 32.768 token, mantieni al massimo 229.376 token in ingresso. Il test di saturazione usa un margine minore e risposte brevi.
+
 ## Prestazioni e memoria
 
 Il PC esaminato il 21 dicembre 2026 monta un Ryzen 5 3600 (6 core, 12 thread), 2 × 8 GiB di RAM a 2666 MT/s, SSD NVMe e RTX 5070 Ti da 16 GB (driver 610.88) con Windows 11 Pro x64. Al controllo erano liberi circa 15 GiB di VRAM e 9,7 GiB di RAM. Windows e WSL condividono la RAM fisica. Il [limite predefinito di WSL](https://learn.microsoft.com/en-us/windows/wsl/wsl-config) è circa 8 GiB su questa macchina.
 
 Sul PC di riferimento sono installati WSL 3.0.5, Docker Desktop 4.103.0, Docker CLI 29.10.2 e Compose 5.8.1. La versione del pacchetto WSL è distinta dalla modalità WSL 2.
 
-### Profili chat e coding agent del 21 dicembre 2026
+### Risultato della prova con persistenza
 
-Le richieste usano i file JSON del branch e il sorgente fittizio del passo 3. La chat è la prima richiesta dopo l'avvio. Ogni riga è una singola risposta con campionamento, senza seed fissato. I risultati possono variare. La velocità di lettura riguarda solo l'input nuovo, quella di generazione include il ragionamento. Il tempo è misurato dal client.
+Abbiamo preparato una volta 260.768 token in 19 min 19 s, salvataggio incluso. Il file sintetico occupa 3,50 GiB. Dopo aver ricreato il container, il ripristino ha richiesto 3,025 s e le cinque richieste altri 23,738 s. Per la prima richiesta il server ha elaborato solo 32 token nuovi. L’ultima ha generato 144 token a 41,59 tok/s dopo 262.000 token di ingresso. Nel [confronto con Basalt](CACHE.md) sono riportati anche i tempi senza uno stato già pronto.
+
+### Misure storiche dei profili chat e coding agent del 21 dicembre 2026
+
+Queste misure precedono la configurazione della persistenza. Le richieste usavano i profili originali e il sorgente fittizio del passo 3. La chat era la prima richiesta dopo l'avvio. Ogni riga è una singola risposta con campionamento, senza seed fissato. I risultati possono variare. La velocità di lettura riguarda solo l'input nuovo, quella di generazione include il ragionamento. Il tempo è misurato dal client.
 
 | Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
 |---|---:|---:|---:|---:|---:|
@@ -182,7 +213,7 @@ Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno 
 
 Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
 
-**Contesto lungo.** La nuova serie ha verificato la finestra piena in questa configurazione. Il [confronto](RISULTATI.md) separa l’uso della cache nel coding dalle richieste con input interamente nuovo.
+**Contesto lungo.** Il [confronto dei profili](RISULTATI.md) separa la prova in cinque turni con persistenza dalle misure precedenti con input interamente nuovo.
 
 ### Da quali prove derivano le scelte
 
@@ -193,7 +224,7 @@ Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato 
 ### Come regolare il servizio
 
 - Il GGUF include una tabella di embedding PLE di circa 10,73 GiB. `mmap` e `--lazy-mode on` permettono di leggerla su richiesta. Restano circa 15,2 GiB di pesi, più cache e buffer. [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/849378c8db0d4537b7c6731738147378729d8920/config.json) ha dieci strati di attenzione con due teste KV da 256 elementi. A 262.144 token la sola cache K+V in `q8_0` richiede circa 2,66 GiB, prima dell'indice QSA, dello stato ricorrente e dei buffer.
-- [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/README.md) ripartisce i pesi con `--fit on`, cercando di lasciare 1.024 MiB di VRAM liberi. `--cache-ram 0` disattiva la cache aggiuntiva dei prompt. La [cache dinamica MoE](https://llama.app/docs/moe-cache) può aumentare le letture da SSD quando gli esperti superano la RAM della VM. Per questo resta disattivata.
+- [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6a72ead8115d17ffe8d37bd32d49cd1135548f96/tools/server/README.md) ripartisce i pesi con `--fit on`, cercando di lasciare 1.024 MiB di VRAM liberi. `--cache-ram 0` disattiva la cache RAM aggiuntiva. Restano attivi lo slot e i due checkpoint di contesto. `--slot-save-path /state/slots/` permette il salvataggio esplicito sul volume. La [cache dinamica MoE](https://llama.app/docs/moe-cache) può aumentare le letture da SSD quando gli esperti superano la RAM della VM. Per questo resta disattivata.
 - Se il servizio esaurisce la memoria, chiudi le applicazioni che impegnano la GPU, controlla `nvidia-smi` e `docker stats --no-stream`. Mantieni la finestra da 262.144 e modifica un parametro per volta su un branch dedicato.
 
 ### Quali motori valutare per una singola GPU
