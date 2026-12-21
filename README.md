@@ -1,8 +1,10 @@
 # Qwen4 sulla RTX 5070 Ti
 
-Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. La configurazione riserva a un solo client una finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
+**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
-**[Classifica locale di Basalt, Magnitude, Tandem e llama.cpp](RISULTATI.md)** · Il miglior tempo totale misurato è di **141,00 s** con Basalt NVFP4 per 262.000 token di input e 144 di output. Con llama.cpp Q2_K abbiamo misurato 43,3 tok/s nella chat diretta e 44,1 tok/s nella correzione breve. La sua prestazione a finestra piena resta da misurare.
+Le tabelle riportano tempi al primo token e al primo testo, velocità di lettura e generazione, tempo totale e uso della cache. Il ramo di riferimento mantiene il servizio base. Per ripetere il test di llama.cpp con ragionamento e profili usa `git switch prova/llama-cpp-confronto-262k`.
+
+Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. La configurazione riserva a un solo client una finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
 | Impostazione del client OpenAI | Valore |
 |---|---|
@@ -146,7 +148,7 @@ Il 21 dicembre 2026 il server `b13559-6a72ead81` ha caricato Q2_K con CUDA, uno 
 
 Sono risposte singole. La prima ha raggiunto il limite di output e ha mescolato italiano e inglese. La seconda conteneva parole scorrette. La terza ha risposto in italiano in tre frasi complete. Il riuso del prompt cambia tra le prove, quindi i tempi non isolano l'effetto della temperatura. `prompt_per_second` considera solo i token elaborati da zero. `predicted_per_second` misura la generazione.
 
-**Contesto lungo da verificare su llama.cpp Q2_K.** Il server alloca la finestra richiesta. Le prove brevi non misurano il tempo per caricare 250k token né quanto bene il modello recuperi informazioni lontane. Per verificarlo servono un documento di lunghezza nota, il conteggio `usage.prompt_tokens` e una domanda con risposta controllabile. Non estrapolare i tempi della tabella a un documento di queste dimensioni.
+**Contesto lungo.** Il profilo di misura di llama.cpp deriva da `f46c5bb` e include parametri di ragionamento e campionamento espliciti. Ha completato 262.000 token di input e 144 di output. La configurazione di base di questo ramo resta quella delle prove brevi.
 
 ### Da quali prove derivano le scelte
 
