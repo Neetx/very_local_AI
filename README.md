@@ -1,22 +1,21 @@
 # Qwen4 su Tandem con Unsloth e MTP a 262.144 token
 
-Branch `prova/tandem-udq4-mtp-batch-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
+Branch `prova/tandem-batch-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
 
 ## Cosa misuriamo
 
-**Solo con l'aumento temporaneo autorizzato di WSL a 10 GiB.** La VM vede circa 9,71 GiB. Compose limita il container a 8,5 GiB di RAM e 1,5 GiB di swap. Non usare questa configurazione nella VM predefinita da 7,71 GiB.
+**Prova a 262.144 token completata con WSL standard** il 21 dicembre 2026. Driver 610.88. La VM disponeva di 7,71 GiB. Docker limitava il servizio a 6,5 GiB di RAM più 1 GiB di swap. Una richiesta a modello caricato, per ciascuna configurazione.
 
-Prima di modificare WSL controlla `docker ps`, `wsl --list --running` e l'eventuale file `%USERPROFILE%\.wslconfig`. La modifica vale per tutte le distribuzioni. Con il lavoro salvato e gli altri servizi fermi usa `docker desktop stop` e `wsl --shutdown`. Conserva le impostazioni preesistenti. Nella sezione `[wsl2]` imposta `memory=10GB` come da [documentazione Microsoft](https://learn.microsoft.com/it-it/windows/wsl/wsl-config). Esegui `docker desktop start` e `docker info --format '{{.MemTotal}}'`. A fine prova ferma il servizio, Docker Desktop e WSL, ripristina il valore originario o rimuovi solo il file temporaneo se prima era assente e non è cambiato. Riavvia Docker e controlla la memoria prima di caricare un altro motore.
+| Variante | Input nuovo | Output | Lettura | Generazione | Primo frammento | Testo visibile | Totale |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Questo ramo, WSL standard | 262.000 | 144 | 1.011,3 tok/s | **17,40 tok/s** | 259,25 s | 263,52 s | 267,46 s |
+| `prova/tandem-udq4-mtp-batch-262k`, WSL a 10 GiB | 262.000 | 144 | 1.014,0 tok/s | 16,64 tok/s | 258,52 s | 262,97 s | 267,12 s |
 
-**Prova a 262.144 token completata** il 21 dicembre 2026 con 16 GB di RAM fisica e RTX 5070 Ti da 16 GB, driver 610.88. Il modello era pronto prima della POST. Controllati i tre SHA-256, il piano MTP e l'alias `qwen4`. HTTP 200 per salute ed elenco modelli, 401 senza credenziali e risposta completa con chiave.
+I tre file hanno superato la verifica SHA-256. Controllati il caricamento della testa, un solo slot da 262.144, `/health` e `/v1/models` 200, modello `qwen4` e rifiuto della POST senza chiave con HTTP 401. Entrambe le prove hanno elaborato l'intero input con zero token riusati e recuperato i tre codici esatti nella prima riga. Ricevuti `[DONE]` e `finish_reason=length`. Il limite breve tronca la spiegazione dopo i codici. Il motore ha accettato 80 delle 124 proposte MTP in ogni prova, circa il 64,5%. Il conteggio separato del ragionamento non è disponibile.
 
-| Input effettivo | Output | Lettura | Generazione | Primo frammento | Testo visibile | Totale client |
-|---:|---:|---:|---:|---:|---:|---:|
-| 262.000 | 144 | 1.014,0 tok/s | **16,64 tok/s** | 258,52 s | 262,97 s | 267,12 s |
+Su WSL standard la lettura del prompt ha impiegato 259,07 s e la generazione 8,22 s. Al termine Windows aveva 3.034 MiB di RAM libera e la GPU solo 261 MiB di VRAM libera. Il servizio non ha subito arresti per memoria esaurita e riportava zero swap in uso. Docker indicava circa 681 GB di letture cumulative del container, diverse dai byte fisici sul dispositivo. L'aumento temporaneo della RAM della VM non ha dato un vantaggio significativo in questa singola coppia di prove. Il confronto non garantisce il comportamento su sessioni di coding prolungate.
 
-Una richiesta. Il server ha confermato 262.000 nuovi token, zero in cache. Il flusso ha raggiunto `[DONE]` e il limite di uscita. Prima riga corretta con i tre codici, spiegazione successiva troncata a 144 token totali. La testa MTP ha proposto 124 token e il modello ne ha accettati 80, circa il 64,5%. Il motore ha impiegato 258,37 s per il prompt e 8,60 s per generare. Non restituisce un conteggio separato del ragionamento in questa prova.
-
-Nessun arresto per esaurimento di memoria. Al termine si osservavano circa 673 GB di letture cumulative del container, zero swap del servizio e 141 MiB di VRAM libera. Le letture Docker non misurano i byte fisici sul dispositivo. In un campione a metà prova Windows disponeva di 488 MiB di RAM libera. Il carico può lasciare poco spazio ad altri programmi. Le varianti con batch automatico avevano interrotto la richiesta per memoria esaurita anche con la stessa VM a 10 GiB.
+Gli stessi pesi con i batch automatici avevano esaurito la memoria sia nella VM standard (`2c30063`) sia a 10 GiB (`9961e15`).
 
 ## Confronto con il repository Tandem
 
@@ -39,7 +38,7 @@ Le due varianti con batch automatico hanno esaurito la memoria durante la lettur
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
 
 ```powershell
-git switch prova/tandem-udq4-mtp-batch-262k
+git switch prova/tandem-batch-262k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
