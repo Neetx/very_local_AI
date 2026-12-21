@@ -13,11 +13,13 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 ## 1. Prima installazione
 
-Su Windows 11 con driver NVIDIA aggiornato e virtualizzazione attiva, esegui da PowerShell come amministratore e poi riavvia Windows.
+Su Windows 11 con driver NVIDIA aggiornato e virtualizzazione attiva, esegui da PowerShell come amministratore.
 
 ```powershell
 wsl --install --no-distribution
 ```
+
+Salva il lavoro e scegli **Start → icona di alimentazione → Aggiorna e riavvia** se disponibile. [Su alcune versioni di Windows 11](https://blogs.windows.com/windows-insider/2026/04/24/your-windows-update-experience-just-got-updated/) la voce **Riavvia** può rimandare le modifiche in sospeso. Se il menu non offre l'opzione di aggiornamento, controlla **Impostazioni → Windows Update** e usa **Riavvia ora** se richiesto.
 
 Installa [Docker Desktop per Windows x86_64](https://docs.docker.com/desktop/setup/install/windows-install/) per il tuo utente, scegli WSL 2 e avvia Docker Desktop in modalità container Linux. Riapri PowerShell. Per [usare la GPU nel container](https://docs.docker.com/desktop/features/gpu/) basta il driver NVIDIA per Windows e il backend WSL 2. Docker gestisce la propria distribuzione Linux.
 
@@ -33,7 +35,9 @@ Il file è in chiaro e ignorato da Git. Tienilo privato. Se lo sostituisci, aggi
 
 ## 2. Prepara il volume
 
-Avvia Docker Desktop e aspetta che `docker version` mostri sia Client sia Server. Se manca Server, controlla `wsl --status` e completa l'eventuale riavvio. Se dopo l'installazione compare `WslVirtualMachinePlatformNotEnabled`, riavvia Windows prima di intervenire sul firmware. La verifica GPU deve elencare la RTX 5070 Ti.
+Avvia Docker Desktop. Se compare `WslVirtualMachinePlatformNotEnabled`, controlla `wsl --status` e `Get-Service vmcompute`. Se il servizio manca e Windows deve ancora applicare le modifiche, completa il riavvio con aggiornamento descritto al [passo 1](#1-prima-installazione). Il servizio può risultare fermo finché Docker non lo avvia.
+
+Aspetta che `docker version` mostri sia Client sia Server prima di scaricare l'immagine. La verifica GPU deve elencare la RTX 5070 Ti.
 
 ```powershell
 wsl --version
