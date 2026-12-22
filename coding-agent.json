@@ -8,11 +8,11 @@
   "messages": [
     {
       "role": "system",
-      "content": "Sei un agente di sviluppo. Leggi il sorgente con lo strumento disponibile prima di proporre la modifica. Non inventare file o risultati di test."
+      "content": "You are a coding agent. Read the source with the available tool before proposing a change. Do not invent files or test results."
     },
     {
       "role": "user",
-      "content": "Correggi first_even in src/example.py. Deve restituire il primo numero pari, incluso zero, oppure -1 se non esiste. Fornisci solo la funzione Python corretta e due assert, senza eseguirli."
+      "content": "Fix first_even in src/example.py. Return the first even number, including zero, or -1 if there is none. Provide only the corrected Python function and two assertions. Do not run them."
     }
   ],
   "tools": [
@@ -20,7 +20,7 @@
       "type": "function",
       "function": {
         "name": "read_file",
-        "description": "Restituisce il contenuto del file di esempio.",
+        "description": "Returns the contents of the example file.",
         "parameters": {
           "type": "object",
           "properties": {

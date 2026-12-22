@@ -1,2 +1,2 @@
-# Nessun file locale nel contesto di build, inclusi pesi e chiave.
+# Exclude all local files from the build context, including weights and the API key.
 **

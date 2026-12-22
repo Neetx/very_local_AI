@@ -1,6 +1,6 @@
 services:
   llm:
-    # Build locale. Il Dockerfile fissa revisione, archivio e basi NVIDIA.
+    # Local build. The Dockerfile pins the source revision, archive and NVIDIA base images.
     build: .
     image: local-ai/tandem-server:0.7.3-24fcb784-sm120
     pull_policy: never
@@ -23,7 +23,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-    # Un solo slot. Il client può aumentare i budget per il coding agent.
+    # One slot. Clients can increase the reasoning and output limits for coding.
     command: >-
       --model /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
       --alias qwen4

@@ -2,13 +2,13 @@ FROM nvidia/cuda:13.2.1-devel-ubuntu24.04@sha256:44a9504c6dfb50b1241464241b02a93
 
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake ninja-build
 
-# v0.7.3. Verifica l'archivio prima di estrarlo, compila senza rete.
+# v0.7.3. Verify the archive before extraction and compile offline.
 ADD --checksum=sha256:4516b1955b0f6bdb26232368161beb9117bf98529cc5079032946367daaac2d5 \
     https://codeload.github.com/ewhacc/tandem.cpp/tar.gz/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e /tmp/tandem.tar.gz
 WORKDIR /src
 RUN --network=none tar -xzf /tmp/tandem.tar.gz --strip-components=1
-# La cache evita di ricompilare i file già pronti se la build si interrompe.
-# Tre processi limitano il picco di RAM di nvcc nella VM.
+# Reuse compiled files after an interrupted build.
+# Limit nvcc to three parallel jobs to reduce peak RAM use in the VM.
 RUN --network=none --mount=type=cache,target=/build,id=tandem-24fcb784-sm120,sharing=locked \
     cmake -S . -B /build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
