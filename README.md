@@ -1,8 +1,10 @@
 # Qwen4 Q2_K convertito per Basalt · Profilo consigliato a 262k
 
+Il profilo in uso è **Q2_K convertito con 262.144 token utili**. Le revisioni NVFP4 e il tentativo di lettura diretta dei GGUF sono nell’[archivio Basalt](ESPERIMENTI.md#basalt). Per i dati di avvio e chat vedi [I/O su Windows e WSL](IO.md#basalt-q2_k-a-262k).
+
 **Scelta attuale per la RTX 5070 Ti con 16 GB di RAM.** Il [riepilogo della decisione](RISULTATI.md#scelta-attuale-per-il-coding-a-262k) indica carichi, limiti e alternativa con i GGUF originali.
 
-Il ramo `prova/basalt-q2k-conversione-262k` usa i tre GGUF di llama.cpp come sorgente e il convertitore della release Basalt 0.10.0. È una prova di compatibilità con trasformazioni di precisione. [CONVERSIONE.md](CONVERSIONE.md) documenta variante e verifiche. La coppia a pesi invariati è descritta in [Q2_K.md](Q2_K.md).
+Il ramo `motore/basalt` usa i tre GGUF di llama.cpp come sorgente e il convertitore della release Basalt 0.10.0. È una prova di compatibilità con trasformazioni di precisione. [CONVERSIONE.md](CONVERSIONE.md) documenta variante e verifiche. La coppia a pesi invariati è descritta in [Q2_K.md](Q2_K.md).
 
 **Sul PC di prova** il pack convertito e lo stato sintetico sono già pronti. La ripresa a 262k ha richiesto 26,850 s per cinque turni con 783 token di uscita. Il ciclo a caldo ha richiesto 19,085 s. Basalt ha usato circa 1 GiB di swap sul limite della VM standard. Per vedere i numeri per turno e le differenze di quantizzazione leggi il [confronto operativo](Q2_K.md#confronto-operativo-a-262k).
 
@@ -10,9 +12,9 @@ La [replica del benchmark Tandem](TANDEM.md) ha raggiunto 111,72 tok/s su domand
 
 ## Riprodurre il profilo
 
-Usa PowerShell 7.4 o successivo e Docker Desktop con WSL 2 e GPU NVIDIA. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Una nuova prova di configurazione richiede un ramo `prova/<motore>-<variante>` separato. Mantieni i pesi e la chiave locali. Git non cambia il server in esecuzione.
+Usa PowerShell 7.4 o successivo e Docker Desktop con WSL 2 e GPU NVIDIA. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Per ogni configurazione nuova crea un branch temporaneo `prova/<motore>-<variante>`. Alla chiusura accorpa le revisioni nel branch del motore come indicato nell’[indice](ESPERIMENTI.md#chiusura-delle-prove). Mantieni i pesi e la chiave locali. Git non cambia il server in esecuzione.
 
-Per l’immagine server e i GGUF segui [CONVERSIONE.md](CONVERSIONE.md). Il server legge il volume dedicato `qwen4-basalt-q2k-compat-a4cfc94f` in sola lettura. Non scaricare pack NVFP4 o STQ. Per partire dai GGUF segui la sezione sui pesi nel README di `prova/llama-cpp-cache-262k`. La chiave Windows è `api-key.txt`, esclusa da Git. Se manca creala una volta.
+Per l’immagine server e i GGUF segui [CONVERSIONE.md](CONVERSIONE.md). Il server legge il volume dedicato `qwen4-basalt-q2k-compat-a4cfc94f` in sola lettura. Non scaricare pack NVFP4 o STQ. Per partire dai GGUF segui la sezione sui pesi nel README di `motore/llama-cpp`. La chiave Windows è `api-key.txt`, esclusa da Git. Se manca creala una volta.
 
 ```powershell
 if (!(Test-Path -LiteralPath .\api-key.txt)) {
@@ -56,4 +58,4 @@ $headers=@{Authorization='Bearer '+(Get-Content -Raw -LiteralPath 'api-key.txt')
 (Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data | Select-Object id,context_length
 ```
 
-Attendi `loaded=true` e controlla che `/v1/models` riporti `qwen4` e `context_length` pari a **262.152**. Il valore include otto token riservati dal server. Restano **262.144 token utili** per messaggi formattati, ragionamento e risposta. Se il caricamento è rifiutato, non ridurre la finestra per ottenere un risultato. Arresta con `docker compose stop llm`. Per tornare al profilo dei GGUF originali, dopo aver salvato le modifiche usa `git switch prova/llama-cpp-cache-262k` e `docker compose up -d --no-build --pull never llm`.
+Attendi `loaded=true` e controlla che `/v1/models` riporti `qwen4` e `context_length` pari a **262.152**. Il valore include otto token riservati dal server. Restano **262.144 token utili** per messaggi formattati, ragionamento e risposta. Se il caricamento è rifiutato, non ridurre la finestra per ottenere un risultato. Arresta con `docker compose stop llm`. Per tornare al profilo dei GGUF originali, dopo aver salvato le modifiche usa `git switch motore/llama-cpp` e `docker compose up -d --no-build --pull never llm`.

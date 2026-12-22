@@ -1,6 +1,13 @@
 # Istruzioni per gli agenti
 
-## Scopo e branch
+## Organizzazione degli esperimenti
+
+- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
+- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
+
+## Profilo attuale
 
 - Il profilo consigliato per il coding a 262k è questo ramo Basalt con il Q2_K convertito. Leggi la [motivazione](RISULTATI.md#scelta-attuale-per-il-coding-a-262k). Mantieni separati i benchmark diagnostici a contesto ridotto. Al termine di una prova temporanea ripristina questo servizio salvo diverse istruzioni dell’utente.
 
@@ -12,7 +19,7 @@
 
 ## Persistenza a 262k
 
-- `prova/basalt-q2k-conversione-262k` parte da `0b98ff2`. Per il confronto con llama.cpp usa la sequenza di cinque turni in [CACHE.md](CACHE.md) con i budget ridotti per ciascun turno, ragionamento high e temperatura zero. I profili JSON ordinari non cambiano. Le misure brevi sono storiche.
+- `motore/basalt` parte da `0b98ff2`. Per il confronto con llama.cpp usa la sequenza di cinque turni in [CACHE.md](CACHE.md) con i budget ridotti per ciascun turno, ragionamento high e temperatura zero. I profili JSON ordinari non cambiano. Le misure brevi sono storiche.
 - Lo stato risiede sul volume esterno `qwen4-basalt-kv-q2k-a4cfc94f` nella directory `/state/conversations`, UID 1000 e modo 0700. Per una nuova preparazione usa un altro volume vuoto. Mai sovrascrivere o importare dati da altri test.
 - Consenti nuove scritture solo nella preparazione sintetica con `BASALT_KV_WRITE_FROM=260760`, un solo client e un solo token di uscita raw. Non usare zero come limite. Prima delle chat togli la variabile e ricrea il container. Conferma la soglia 262153 superiore al contesto e il contatore di scritture invariato. La directory resta scrivibile e i token possono rivelare il testo.
 - Attendi `loaded=true`. Conferma il cambio di container. Prima della prima chat evita altre generazioni. Confronta le metriche Prometheus per letture da disco, token recuperati e tempi con i contatori della richiesta. Il tempo interno di ripristino è già incluso nel primo turno. Annota distintamente tempi di preparazione, salvataggio, ripresa, uso di memoria e controlli funzionali. Dopo la prova verifica che servizio e branch corrispondano.

@@ -8,7 +8,7 @@ Prova locale con Qwen4-35B-A3B su RTX 5070 Ti da 16 GB, Ryzen 5 3600, 16 GB di R
 
 ## Confronto con entrambi i motori su disco
 
-Branch `prova/basalt-cache-262k` e `prova/llama-cpp-cache-262k`. La prova Basalt aggiunge la persistenza alla versione 0.10.0 con NVFP4. Per llama.cpp usiamo la prova precedente della build b13559 con Q2_K, sullo stesso PC. Le configurazioni dei motori e i pesi hanno precisioni diverse. Le cifre descrivono le due soluzioni complete.
+Revisioni `deb1be9` di Basalt e `8ab650b` di llama.cpp. Per scegliere la configurazione corretta vedi [l'indice](ESPERIMENTI.md). Per le misure dei dispositivi vedi [IO.md](IO.md). La prova Basalt aggiunge la persistenza alla versione 0.10.0 con NVFP4. Per llama.cpp usiamo la prova precedente della build b13559 con Q2_K, sullo stesso PC. Le configurazioni dei motori e i pesi hanno precisioni diverse. Le cifre descrivono le due soluzioni complete.
 
 | Misura | llama.cpp Q2_K | Basalt NVFP4 |
 |---|---:|---:|
@@ -52,7 +52,7 @@ Windows e WSL sono rimasti alle impostazioni standard. Sul ciclo principale il c
 
 ## Confronto storico con Basalt senza persistenza
 
-Questa sezione riguarda solo il profilo `prova/basalt-confronto-262k`. La precedente stima di 8 sessioni usava un server Basalt che ripartiva da zero. Per la configurazione con persistenza vale la [nuova misura](#confronto-con-entrambi-i-motori-su-disco).
+Questa sezione riguarda solo il profilo `253cf48`. La precedente stima di 8 sessioni usava un server Basalt che ripartiva da zero. Per la configurazione con persistenza vale la [nuova misura](#confronto-con-entrambi-i-motori-su-disco).
 
 | A servizio pronto | llama.cpp b13559 Q2_K | Basalt 0.10.0 NVFP4 |
 |---|---:|---:|
@@ -73,7 +73,7 @@ Per llama.cpp la prima sessione somma preparazione, salvataggio e richieste sull
 
 ### Che cosa ha funzionato
 
-- Sul ramo `prova/llama-cpp-cache-262k` il file di stato contiene i 260.768 token del prefisso sintetico preparato **prima** di generare la conversazione. Il file misura 3.758.483.300 byte (3,50 GiB). Preparazione a 225,81 tok/s in 1.154,955 s e salvataggio in 3,554 s. Il server ha contato un token predetto con `n_predict=0`, ma ha salvato solo i token in ingresso. Anche il controllo preliminare da 992 token ha confermato il conteggio.
+- Sul ramo `motore/llama-cpp` il file di stato contiene i 260.768 token del prefisso sintetico preparato **prima** di generare la conversazione. Il file misura 3.758.483.300 byte (3,50 GiB). Preparazione a 225,81 tok/s in 1.154,955 s e salvataggio in 3,554 s. Il server ha contato un token predetto con `n_predict=0`, ma ha salvato solo i token in ingresso. Anche il controllo preliminare da 992 token ha confermato il conteggio.
 - Con `--cache-ram 0`, dopo ricreazione, il server ha letto dal volume gli stessi byte. La prima richiesta ha confermato `n_saved = n_restored = timings.cache_n = usage.prompt_tokens_details.cached_tokens = 260768` e `timings.prompt_n = 32`. L’origine del riuso è verificabile perché nessun altro prompt è stato elaborato dalla nuova istanza prima di quel turno.
 - Cambiando solo l’ultima frase del ticket, i primi 260.768 ID sono rimasti identici. Il ripristino sul servizio già avviato ha richiesto 3,907 s. Il primo turno ha elaborato 33 token nuovi su 260.801. Il ciclo è durato 28,102 s incluso il ripristino. Modificare un file o un’istruzione dentro il prefisso può invalidarne una parte o costringere il motore ibrido a rileggerlo. Mantieni le parti variabili alla fine. Il file non è un salvataggio della cronologia del client.
 - Tutti i cicli della serie storica hanno chiesto il file corretto, proposto una correzione che conserva lo zero, incluso istruzioni `assert` sui casi limite e recuperato i tre codici lontani. Verifica testuale, senza esecuzione di azioni o codice. Al terzo turno Basalt dopo ricreazione ha usato un iteratore invece di un’espressione generatrice. La prima riga del riepilogo finale ha superato il controllo esatto `0 -2 -1` nei due cicli llama.cpp con ticket originale. Lo ha fallito con ticket modificato e nei due cicli Basalt. Il controllo esatto non distingue da solo un problema di formato da un errore nei risultati.
@@ -211,7 +211,7 @@ Cinque richieste in **220,196 s** con 740 token prodotti. Dal secondo al quinto 
 
 ## Riprodurre il confronto
 
-Usa PowerShell 7.4 o successivo nella directory del repository. Sul ramo `prova/llama-cpp-cache-262k` il [README](README.md) indica come creare il volume di stato. Per Basalt con persistenza usa `prova/basalt-cache-262k`. Il confronto storico usa `prova/basalt-confronto-262k`. I collegamenti al README si riferiscono al ramo attivo. Esegui `docker compose down` prima di passare all’altro ramo con la cartella di lavoro pulita, poi avvia il servizio come descritto nel suo README. Nessuna modifica di WSL. Non cancellare i volumi.
+Usa PowerShell 7.4 o successivo nella directory del repository. Sul ramo `motore/llama-cpp` il [README](README.md) indica come creare il volume di stato. Per Basalt NVFP4 con persistenza usa il commit `deb1be9`. Per il profilo attuale con Q2_K convertito usa `motore/basalt` e segui le indicazioni sui volumi nel suo README. Il confronto storico usa `253cf48`. I collegamenti al README si riferiscono al ramo attivo. Esegui `docker compose down` prima di passare all’altro ramo con la cartella di lavoro pulita, poi avvia il servizio come descritto nel suo README. Nessuna modifica di WSL. Non cancellare i volumi.
 
 Il ripristino da disco richiede la stessa build, gli stessi pesi, lo stesso template e la stessa configurazione usati al salvataggio. Il volume llama.cpp è `qwen4-llamacpp-kv-b13559`. Basalt ha un volume distinto. Contiene token ricostruibili. Usa esclusivamente il materiale sintetico sotto. Avvia la prova su un servizio dedicato senza altri client. Evita richieste concorrenti tra preparazione e salvataggio.
 
@@ -261,7 +261,7 @@ Per Basalt con persistenza segui la procedura di [preparazione](#preparare-il-pr
 
 ### Preparare il prefisso su Basalt
 
-Sul ramo `prova/basalt-cache-262k` verifica i pesi e segui la sezione “Volume privato per la cache” del [README](README.md). Sulla macchina di prova il volume predefinito è già pronto. Per riusarlo passa al [ripristino](#ripristinare-su-basalt). Per ripetere da zero scegli prima un nome nuovo, per esempio con `$env:BASALT_KV_VOLUME = 'qwen4-basalt-kv-replica-01'`, poi crea il volume vuoto con i comandi del README. Mantieni quel valore per l’intero test.
+Nella revisione `deb1be9` verifica i pesi e segui la sezione “Volume privato per la cache” del [README](README.md). Sulla macchina di prova il volume predefinito è già pronto. Per riusarlo passa al [ripristino](#ripristinare-su-basalt). Per ripetere da zero scegli prima un nome nuovo, per esempio con `$env:BASALT_KV_VOLUME = 'qwen4-basalt-kv-replica-01'`, poi crea il volume vuoto con i comandi del README. Mantieni quel valore per l’intero test.
 
 L’[archivio di Basalt](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/running.md#conversations-on-disk---conversation-cache-disk-mib) può scrivere una conversazione anche quando si chiude il processo. Dedica il servizio al test e non aprire altri client. La soglia temporanea abilita la scrittura degli stati lunghi. La cartella è privata e i token possono rivelare il testo. Non inviare dati reali, risposte dell’agente o credenziali durante questa fase. La cache ha un tetto di 8 GiB. La coda può occupare fino a 3 GiB. I contatori di questa prova indicano scrittura diretta dal motore.
 

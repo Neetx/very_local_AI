@@ -1,6 +1,6 @@
 # Conversione locale di Qwen4 per Basalt
 
-Branch `prova/basalt-q2k-conversione-262k`. Il punto di partenza sono i tre GGUF di ggml-org verificati nel volume `qwen4-models`. La release Basalt 0.10.0 non li legge direttamente. Il ramo `prova/basalt-q2k-262k` riproduce il rifiuto del formato. Questa prova separata usa il [convertitore ufficiale](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/convert.py) e non richiede altri modelli.
+Branch `motore/basalt`. Il punto di partenza sono i tre GGUF di ggml-org verificati nel volume `qwen4-models`. La release Basalt 0.10.0 non li legge direttamente. Il commit `0b98ff2` riproduce il rifiuto del formato. Questa prova separata usa il [convertitore ufficiale](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/convert.py) e non richiede altri modelli.
 
 ## Verifiche e isolamento
 

@@ -4,7 +4,7 @@ Prove del 21 e 22 dicembre 2026, Windows 11 e Docker Desktop su WSL 2, Ryzen 5 3
 
 **Dopo il ripristino dello stesso prefisso, llama.cpp ha completato cinque turni in 26,763 s e Tandem in 58,223 s.** Sull’ultimo turno, a parità di lunghezza di ingresso e di uscita, llama.cpp ha generato 41,59 tok/s e Tandem 25,15 tok/s. Tandem ha impiegato meno tempo nella prima lettura del prefisso.
 
-[Confronto](#pesi-identici-e-stato-su-disco) · [Metodo](#metodo-a-pesi-invariati) · [Turni](#risultati-per-turno) · [Basalt convertito](#basalt-da-q2k-con-conversione-parziale) · [Tabella dei tre profili](#confronto-operativo-a-262k) · [I 266 tok/s pubblicati](#perché-il-readme-di-tandem-riporta-266-toks-con-16-gb)
+[Confronto](#pesi-identici-e-stato-su-disco) · [Metodo](#metodo-a-pesi-invariati) · [Turni](#risultati-per-turno) · [Basalt convertito](#basalt-da-q2_k-con-conversione-parziale) · [Tabella dei tre profili](#confronto-operativo-a-262k) · [I 266 tok/s pubblicati](#perché-il-readme-di-tandem-riporta-266-toks-con-16-gb)
 
 ### Pesi identici e stato su disco
 
@@ -36,10 +36,10 @@ Nella prova con ticket modificato Tandem ha riutilizzato gli stessi 260.768 toke
 
 ## Metodo a pesi invariati
 
-La coppia di controllo è `prova/llama-cpp-cache-262k` (build b13559) e `prova/tandem-q2k-cache-262k` (Tandem v0.7.3). I due container leggono **gli stessi tre file** del volume `qwen4-models`, in sola lettura. Totale 27.864.673.920 byte. SHA-256 ricalcolati sul volume. Richieste JSON e manifest identici. La prova non introduce una testa separata, un draft o un altro modello. Il pack Basalt convertito è un terzo caso, distinto dalla coppia.
+La coppia di controllo è `motore/llama-cpp` (build b13559) e `motore/tandem` (Tandem v0.7.3). I due container leggono **gli stessi tre file** del volume `qwen4-models`, in sola lettura. Totale 27.864.673.920 byte. SHA-256 ricalcolati sul volume. Richieste JSON e manifest identici. La prova non introduce una testa separata, un draft o un altro modello. Il pack Basalt convertito è un terzo caso, distinto dalla coppia.
 
 ```powershell
-git diff --exit-code prova/llama-cpp-cache-262k prova/tandem-q2k-cache-262k -- SHA256SUMS chat.json coding-agent.json
+git diff --exit-code motore/llama-cpp motore/tandem -- SHA256SUMS chat.json coding-agent.json
 $image = docker compose config --images
 docker run --rm --pull never --network none --read-only --cap-drop ALL --user 1000:1000 -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum $image -c /SHA256SUMS
 if($LASTEXITCODE){throw 'sha256 volume'}
@@ -107,7 +107,7 @@ Per gli altri due cicli di llama.cpp vedi [i turni subito dopo il salvataggio](C
 
 ## Basalt da Q2_K con conversione parziale
 
-Il ramo `prova/basalt-q2k-262k` verifica il rifiuto del formato GGUF da parte del binario 0.10.0. Il controllo preliminare `doctor` passa, ma il lettore del motore restituisce `bad magic`. La prova funzionante usa `prova/basalt-q2k-conversione-262k`, commit del progetto Basalt `a4cfc94f798402d9895a55a68fdd3fafcc6ec429`. Per ripeterla, su quel branch segui `CONVERSIONE.md`, il README e i passaggi Basalt di [CACHE.md](CACHE.md#preparare-il-prefisso-su-basalt).
+Il commit `0b98ff2` verifica il rifiuto del formato GGUF da parte del binario 0.10.0. Il controllo preliminare `doctor` passa, ma il lettore del motore restituisce `bad magic`. La prova funzionante usa `motore/basalt`, commit del progetto Basalt `a4cfc94f798402d9895a55a68fdd3fafcc6ec429`. Per ripeterla, su quel branch segui `CONVERSIONE.md`, il README e i passaggi Basalt di [CACHE.md](CACHE.md#preparare-il-prefisso-su-basalt).
 
 I GGUF di partenza sono identici a quelli degli altri due motori. Il [convertitore ufficiale](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/model_sections.py#L226-L251) richiede `--compat-bf16` per Qwen4. Il pack da 29.028.537.341 byte è più grande del 4,18% rispetto ai 27.864.673.920 byte di partenza. Controllati 1.022 tensori su 1.022, zero differenze rispetto alla conversione attesa, nessun confronto saltato. Dei 202 tensori trasformati, 80 cambiano tipo senza perdita e 122 hanno valori arrotondati. Fra questi ultimi ci sono 121 proiezioni Q8_0 verso BF16 e un tensore BF16 verso F16. Nessun tensore degli esperti risulta fra quelli arrotondati. La cache KV è `int8` di Basalt. I pesi ausiliari sono assenti. Il server ha indicato zero proposte di draft nel ciclo principale.
 
@@ -134,7 +134,9 @@ La preparazione è un’operazione separata dal costo della conversione. Come ne
 
 Il primo tentativo del ticket modificato dopo il riavvio è stato interrotto al controllo senza chiave del turno 5. I quattro turni precedenti hanno impiegato 8,009 s, 9,789 s, 2,959 s e 1,233 s. Servizio ancora operativo, nessun quinto invio autenticato. Per la tabella abbiamo ripetuto l’intera sequenza sul nuovo container. Il nuovo processo ha ripristinato 260.768 token in 1,129 s e letto 33 token nuovi. Tutte le sequenze completate hanno restituito il percorso atteso dello strumento e recuperato i tre codici. Il controllo esatto della prima riga del riepilogo è riuscito tre volte su quattro e fallito con ticket modificato a processo caldo. Il secondo turno ha raggiunto il limite in tre sequenze. Il controllo testuale del terzo turno del ciclo principale ha trovato i due casi richiesti ma non la sintassi attesa del generatore. La qualità del codice non è stata verificata con esecuzione. La chat breve successiva ha risposto con l’orario corretto, 87 token nuovi e 185 di uscita, lettura 76,7 tok/s e generazione 61,7 tok/s. Primo token in 1,179 s, primo testo in 3,108 s, totale 4,176 s.
 
-### Confronto operativo a 262k
+#Per le letture del volume e del disco fisico su chat brevi consulta il [controllo I/O di Basalt](IO.md#basalt-q2_k-a-262k).
+
+## Confronto operativo a 262k
 
 | Misura | llama.cpp Q2_K | Tandem Q2_K statico | Basalt da Q2_K convertito |
 |---|---:|---:|---:|
@@ -206,7 +208,7 @@ La [riga della versione 0.7.0](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/
 
 Gli autori separano nei [risultati dettagliati](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/docs/results.md) le domande brevi e le prove a contesto lungo. Con un utente, [W1](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/w1_gsm8k.py#L46-L52) divide la somma dei token prodotti dopo il primo per la somma dei tempi tra primo e ultimo token. [W4](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/w4_longctx.py#L60-L80) misura separatamente le latenze su input lunghi. La riga riassuntiva non documenta tutti i parametri necessari a replicare esattamente il dato, tra cui la lunghezza esatta dei prompt usati per quei 266 tok/s.
 
-Il confronto locale pertinente è `prova/tandem-mtp-confronto-262k` con UD-Q4_K_XL e testa separata. Il ramo Q2_K statico non usa MTP.
+Il confronto locale pertinente è il commit `6dbfa95` con UD-Q4_K_XL e testa separata. Il ramo Q2_K statico non usa MTP.
 
 | Carico locale con Tandem 0.7.3 Q4 e MTP | Primo token | Generazione |
 |---|---:|---:|
