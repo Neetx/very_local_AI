@@ -2,14 +2,14 @@
 
 ## Organizzazione degli esperimenti
 
-- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Il profilo predefinito di `main` è Basalt Q2_K convertito con 262.144 token utili. Mantieni un branch permanente per motore, incluso `motore/basalt`. La versione precedente di `main` con llama.cpp è nel commit `bff8a97`. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
 - Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
 - Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
-- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `main` con Basalt e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto della prova Magnitude
 
-- Il branch di prova `motore/magnitude` con le sue varianti di misura è autorizzato a usare [Magnitude](https://github.com/magnitudedev/magnitude) 0.3.47, `http://127.0.0.1:8080/inference/v1` e `local:qwen4-35b-a3b-q2_k:3bce9f711bbd`. Il modello è Qwen4-35B-A3B Q2_K di ggml-org come su `main`. Evita alias impliciti. Su tutti gli altri branch conserva il contratto di ciascun motore.
+- Il branch di prova `motore/magnitude` con le sue varianti di misura è autorizzato a usare [Magnitude](https://github.com/magnitudedev/magnitude) 0.3.47, `http://127.0.0.1:8080/inference/v1` e `local:qwen4-35b-a3b-q2_k:3bce9f711bbd`. Il modello è Qwen4-35B-A3B Q2_K di ggml-org come su `motore/llama-cpp`. Evita alias impliciti. Su tutti gli altri branch conserva il contratto di ciascun motore.
 - Un solo servizio Docker Compose `llm`, Linux su WSL 2 con GPU NVIDIA. Configura una finestra di 262.144 token e usa una sola richiesta di testo alla volta. Verifica la dimensione restituita dall'API. Non dichiarare una limitazione di concorrenza imposta dal server senza misurarla.
 - Mantieni [compose.yaml](compose.yaml) per il servizio e [magnitude.json](magnitude.json) per le impostazioni del motore. Documenta i comandi PowerShell e Docker nel [README](README.md). Nessun wrapper, proxy, installer o script di avvio aggiuntivo.
 - Invia esplicitamente `reasoning_effort`, `thinking_budget_tokens` e `max_completion_tokens` su Chat Completions. Per [chat](chat.json) usa `low`, 2.048 e 8.192. Per [coding](coding-agent.json) usa `high`, 8.192 e 32.768. I limiti sono per turno e comprendono il ragionamento. Non importare i nomi dei campi di llama.cpp.
