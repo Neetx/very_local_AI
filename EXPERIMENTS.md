@@ -6,7 +6,7 @@
 |---|---|
 | Confronto tra motori | [Scelta a 262k](#scelta-attuale-per-il-coding-a-262k) · [Generazione](#generazione-in-token-al-secondo) · [Primo token](#secondi-al-primo-token) · [Tempo totale](#secondi-totali-per-richiesta) |
 | Coding con cinque turni | [Tre profili Q2_K](#confronto-operativo-a-262k) · [Cache persistente](#cache-persistente-e-coding) · [Procedura](#preparare-la-sessione) |
-| Proposte per Basalt | [Valutazione dei consigli di Salty](#salty-e-la-cache-kv-a-262k) · [I/O su disco](#letture-e-scritture-su-disco) |
+| Ottimizzazione di Basalt | [KV INT8 e NVFP4 a confronto](#confronto-diretto-fra-kv-int8-e-nvfp4) · [Consigli di Salty](#salty-e-la-cache-kv-a-262k) · [I/O su disco](#letture-e-scritture-su-disco) |
 | Revisioni e parametri | [Indice dei commit](#revisioni-per-motore) · [Basalt](#basalt) · [llama.cpp](#llamacpp) · [Tandem](#tandem) · [Magnitude](#magnitude) |
 | Altre prove | [Replica dei 266 tok/s](#replica-del-benchmark-tandem) · [Misure storiche per motore](#altre-misure-per-motore) |
 | Riproduzione | [Metodo di misura](#metodo-di-misura) · [Streaming](#misura-in-streaming) · [Registri sintetici](#registri-sintetici) |
@@ -18,6 +18,8 @@
 ## Risultati a confronto
 
 ### Scelta attuale per il coding a 262k
+
+Il profilo predefinito usa la cache KV INT8. A parità di pack, nel [confronto con KV NVFP4](#confronto-diretto-fra-kv-int8-e-nvfp4) la velocità mediana di generazione del quinto turno a caldo passa da 51,5 a 80,3 tok/s. La prova include una verifica separata della qualità delle risposte.
 
 **Basalt 0.10.0 con il pack locale ottenuto dai GGUF Q2_K** è il profilo consigliato su questa RTX 5070 Ti con 16 GB di RAM. È il profilo predefinito di `main` e quello del branch `motore/basalt`. La scelta privilegia la prima lettura del contesto, la rapidità dei turni successivi e la generazione a finestra piena.
 
@@ -297,19 +299,173 @@ A 16.316 token il test da 17 o 34 token di risposta cercava un codice, quello da
 
 ## Salty e la cache KV a 262k
 
-**Proposta da verificare.** Confrontare `--kv int8` con `--kv nvfp4` sullo stesso pack Q2_K convertito. Il 22 dicembre 2026 abbiamo consultato [Salty nella console di Basalt 0.10.0](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/console.md#salty) lasciando invariato il servizio. La prima domanda riguardava il decode a finestra piena. Per la seconda abbiamo fornito le misure del quinto turno e chiesto di scegliere una sola variabile. In entrambe le sessioni Salty ha letto lo stato locale e consultato i manuali tramite `live_state`, `search_docs` e `read_doc`. Le due chat di diagnosi non costituiscono un benchmark.
+**[Proposta verificata sul PC](#confronto-diretto-fra-kv-int8-e-nvfp4).** Confronto tra `--kv int8` e `--kv nvfp4` sullo stesso pack Q2_K convertito. Il 22 dicembre 2026 abbiamo consultato [Salty nella console di Basalt 0.10.0](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/console.md#salty) lasciando invariato il servizio. La prima domanda riguardava il decode a finestra piena. Per la seconda abbiamo fornito le misure del quinto turno e chiesto di scegliere una sola variabile. In entrambe le sessioni Salty ha letto lo stato locale e consultato i manuali tramite `live_state`, `search_docs` e `read_doc`. Le due chat di diagnosi non costituiscono un benchmark.
 
 | Suggerimento di Salty | Riscontro sul PC | Valutazione |
 |---|---|---|
-| Cambiare il solo formato KV da `int8` a `nvfp4` | Sul Q2_K convertito, il quinto turno da 262.000 + 144 token ha dato **49,90 tok/s** nel ciclo con ripristino e **57,20 tok/s** a caldo. Con il vecchio pack NVFP4 e KV `nvfp4` erano **21,30 tok/s** nel ciclo con ripristino. | Prima prova candidata. Nel test storico cambiavano anche i pesi e la generazione speculativa. Non abbiamo ancora isolato il formato KV. |
+| Cambiare il solo formato KV da `int8` a `nvfp4` | Sul Q2_K convertito, il quinto turno da 262.000 + 144 token ha dato **49,90 tok/s** nel ciclo con ripristino e **57,20 tok/s** a caldo. Con il vecchio pack NVFP4 e KV `nvfp4` erano **21,30 tok/s** nel ciclo con ripristino. | Nel test storico cambiavano anche i pesi e la generazione speculativa. La prova seguente isola il formato KV. |
 | Usare `--kv-resident N` per spostare parte della KV in RAM bloccata | Il container ha già raggiunto 1 GiB di swap. Sul turno finale il 98,7% degli accessi agli esperti ha trovato i dati in cache. La lettura istantanea della console riguarda un carico diverso. | Da rinviare. Rischia di aumentare la pressione sulla RAM e i trasferimenti PCIe. Salty lo ha escluso come primo test dopo aver visto i risultati. |
 | Aumentare `--conversation-cache-mib` e abbassare la soglia per scrivere su disco | Il ripristino di 260.768 token ha già richiesto solo 1,114 s. Il minimo ordinario di 262.153 token impedisce nuovi salvataggi, ma consente di leggere il prefisso sintetico esistente. | Può ridurre la latenza quando si alternano sessioni. Non accelera direttamente il decode. Salvataggi più frequenti potrebbero conservare codice e messaggi privati. |
 
-**Verifica della stima.** Salty ha stimato 132 MiB risparmiati moltiplicando una differenza per singola cella per la lunghezza della finestra. La [guida di Qwen4](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md) riporta circa 11,8 kB e 7,0 kB per token per il modello. La differenza a 262.144 token vale circa **1,2 GiB** (4,8 kB × 262.144). È un ordine di grandezza per la KV. L'allocatore può destinare la memoria liberata agli esperti. I [dati di velocità della RTX 5090](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md#kv-cache-formats) e le [misure di qualità](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/precision/qwen4-35b-a3b.md#kv-cache) riguardano altri pesi. Il guadagno locale in tok/s resta da misurare.
+**Verifica della stima.** Salty ha stimato 132 MiB risparmiati moltiplicando una differenza per singola cella per la lunghezza della finestra. La [guida di Qwen4](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md) riporta circa 11,8 kB e 7,0 kB per token per il modello. La differenza a 262.144 token vale circa **1,2 GiB** (4,8 kB × 262.144). È un ordine di grandezza per la KV. L'allocatore può destinare la memoria liberata agli esperti. I [dati di velocità della RTX 5090](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/models/qwen4-35b-a3b.md#kv-cache-formats) e le [misure di qualità](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/precision/qwen4-35b-a3b.md#kv-cache) riguardano altri pesi. Il risparmio effettivo rilevato sulla RTX 5070 Ti è stato di 1,17 GiB.
 
-**Come confrontare le varianti, se autorizzato.** Preparare un volume distinto per ciascun formato, senza importare lo stato dell'altro. Tenere fissi pack, versione, `--max-context 262152`, uno slot, `--spec 0`, campionamento e [sequenza dei cinque turni](#turni-di-coding). Alternare le varianti e ripetere i cicli con ripristino e a caldo. Sul quinto turno verificare input e output effettivi. Confrontare mediane e variabilità del decode, primo token, tempo totale, VRAM, swap e letture. Controllare le chiamate agli strumenti, la correzione e il recupero dei tre codici su un registro distinto. Conservare `int8` se la differenza rientra nella variabilità delle prove o peggiorano qualità o stabilità.
+**Protocollo scelto.** Preparare un volume distinto per ciascun formato, senza importare lo stato dell'altro. Tenere fissi pack, versione, `--max-context 262152`, uno slot, `--spec 0`, campionamento e [sequenza dei cinque turni](#turni-di-coding). Alternare le varianti e ripetere i cicli con ripristino e a caldo. Sul quinto turno verificare input e output effettivi. Confrontare mediane e variabilità del decode, primo token, tempo totale, VRAM, swap e letture. Controllare le chiamate agli strumenti, la correzione e il recupero dei tre codici su un registro distinto. Conservare `int8` se la differenza rientra nella variabilità delle prove o peggiorano qualità o stabilità.
 
 [Misure Q2_K](#confronto-operativo-a-262k) · [Storico NVFP4](#confronto-con-entrambi-i-motori-su-disco) · [Letture su disco](#basalt-q2_k-a-262k)
+
+### Confronto diretto fra KV INT8 e NVFP4
+
+**Il pack è identico nei due profili.** Il 22 dicembre 2026 abbiamo confrontato il profilo INT8 (`e5f1da9`) con la variante NVFP4 (`50b948d`). L'unico parametro di inferenza cambiato è `--kv`. Ogni formato usa il proprio volume. Anche nella colonna NVFP4 i pesi sono i Q2_K convertiti localmente, senza MTP. Il vecchio risultato di 21,30 tok/s riguarda un altro pack.
+
+**Risultato.** Nei quattro cicli a caldo per formato, la mediana del decode sul quinto turno è salita da 51,5 a 80,3 tok/s (+55,9%). La durata mediana dei cinque turni è scesa da 20,95 s a 13,19 s (−37,0%). NVFP4 ha generato da 73,8 a 84,1 tok/s contro 48,1–53,8 con INT8. Dopo il ripristino il vantaggio di NVFP4 si riduce a +32,8% sul decode e −26,0% sulla durata. I dati sulla qualità restano misti. Il profilo di riferimento su `main` conserva INT8.
+
+#### Come leggere la prova
+
+- Stesso PC, WSL standard, Basalt 0.10.0, un client e uno slot da 262.144 token utili. Alias `qwen4`, `--max-context 262152`, `--kv-pool full`, `--spec 0`, identici profili, schema degli strumenti e budget. Hash del pack e dei tre GGUF verificati. Non abbiamo svuotato le cache di sistema.
+- Abbiamo alternato NVFP4 e INT8 in due serie. In ciascuna serie il primo ciclo parte da un container ricreato e pronto, poi ne seguono due a caldo. Ogni ciclo usa i [cinque turni sintetici](#turni-di-coding) con ragionamento high e temperatura zero. Dopo il tool simulato, le risposte entrano nella cronologia e possono cambiare il numero di token da leggere nei turni seguenti.
+- Il quinto turno ha **262.000 token di ingresso e 144 di uscita in tutti i cicli**. I tok/s del quinto turno sono il decode riportato dal motore, incluso il ragionamento. Il rendimento dei cinque turni è la somma dei token prodotti divisa per la somma delle durate HTTP. Include le attese del servizio, esclude avvio, salvataggio, conteggio preliminare e intervalli fra richieste.
+- La tabella mostra le mediane di durata, primo token (TTFT) e decode del quinto turno. Il rendimento e la quota di accessi agli esperti serviti dalla VRAM sul quinto turno sono aggregati. Solo due cicli per formato con ripristino e quattro a caldo. Nessuna garanzia di ripetibilità su un progetto reale.
+
+| Stato | KV | Cicli | Cinque turni (s) | TTFT turno 1 (s) | TTFT turno 5 (s) | Decode turno 5 (tok/s) | Rendimento (tok/s) | Esperti in VRAM al turno 5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Ripresa | INT8 | 2 | 31,7515 | 3,2145 | 2,4825 | 46,65 | 22,83 | 98,34% |
+| Ripresa | NVFP4 | 2 | 23,5090 | 1,7955 | 1,9495 | 61,95 | 35,09 | 99,41% |
+| Caldo | INT8 | 4 | 20,9485 | 0,5630 | 2,5720 | 51,50 | 35,93 | 98,33% |
+| Caldo | NVFP4 | 4 | 13,1935 | 0,3430 | 0,8995 | 80,30 | 60,81 | 99,42% |
+
+#### Tempi e controlli dei singoli cicli
+
+«Output totale» somma i token generati nei cinque turni. TTFT 1 e Tool misurano il primo frammento e la prima chiamata a `read_file` nel turno iniziale. Le colonne a partire da «Nuovi» si riferiscono al quinto turno. I tempi sono in secondi. Il controllo finale richiede la prima riga esatta `0 -2 -1`.
+
+| Serie e ticket | KV | Output totale | Cinque turni | TTFT 1 | Tool | Nuovi | Lettura tok/s | Gen. tok/s | TTFT 5 | Testo 5 | Totale 5 | Riga esatta |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 · Originale, ripresa | INT8 | 757 | 31,303 | 3,032 | 7,244 | 458 | 205,5 | 45,3 | 2,264 | 3,921 | 5,693 | Sì |
+| 1 · Originale, ripresa | NVFP4 | 874 | 24,996 | 1,825 | 4,632 | 340 | 154,6 | 58,2 | 2,234 | 3,584 | 4,801 | Sì |
+| 1 · Modificato, caldo | INT8 | 719 | 20,074 | 0,748 | 2,575 | 495 | 195,6 | 53,8 | 2,571 | 3,533 | 5,456 | Sì |
+| 1 · Modificato, caldo | NVFP4 | 855 | 13,672 | 0,433 | 1,796 | 358 | 486,3 | 84,0 | 0,766 | 1,552 | 2,590 | No |
+| 1 · Originale, caldo | INT8 | 728 | 20,457 | 0,508 | 2,586 | 487 | 183,6 | 52,5 | 2,689 | 3,590 | 5,637 | Sì |
+| 1 · Originale, caldo | NVFP4 | 778 | 13,904 | 0,305 | 1,497 | 436 | 276,4 | 73,8 | 1,614 | 2,685 | 3,728 | Sì |
+| 2 · Modificato, ripresa | INT8 | 693 | 32,200 | 3,397 | 5,556 | 520 | 195,7 | 48,0 | 2,701 | 3,711 | 5,911 | Sì |
+| 2 · Modificato, ripresa | NVFP4 | 776 | 22,022 | 1,766 | 4,503 | 437 | 268,3 | 65,7 | 1,665 | 2,843 | 4,017 | No |
+| 2 · Originale, caldo | INT8 | 776 | 21,884 | 0,546 | 2,705 | 439 | 173,7 | 50,5 | 2,573 | 3,449 | 5,628 | Sì |
+| 2 · Originale, caldo | NVFP4 | 800 | 12,448 | 0,381 | 1,681 | 414 | 712,0 | 84,1 | 0,610 | 1,412 | 2,461 | Sì |
+| 2 · Modificato, caldo | INT8 | 790 | 21,440 | 0,580 | 1,283 | 423 | 170,1 | 48,1 | 2,518 | 3,920 | 5,663 | No |
+| 2 · Modificato, caldo | NVFP4 | 774 | 12,715 | 0,291 | 1,444 | 439 | 437,6 | 76,6 | 1,033 | 1,727 | 3,107 | Sì |
+
+<details>
+<summary>Dettaglio dei 60 turni con conteggi e tempi</summary>
+
+O indica il ticket originale e M il ticket modificato. La prima cifra indica la serie. I token di ragionamento sono compresi nell’uscita. TTFT, primo testo o chiamata e totale sono espressi in secondi.
+
+| Ciclo | KV | Turno | Input | Riuso | Nuovi | Output | Ragionamento | Lettura tok/s | Gen. tok/s | TTFT | Testo o tool | Totale | Fine |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 O ripresa | INT8 | File | 260800 | 260768 | 32 | 123 | 96 | 12,6 | 22,7 | 3,032 | 7,244 | 8,289 | tool_calls |
+| 1 O ripresa | INT8 | Correzione | 260963 | 260922 | 41 | 320 | 89 | 16,7 | 35,7 | 2,492 | 4,800 | 11,685 | stop |
+| 1 O ripresa | INT8 | Test | 261331 | 261282 | 49 | 111 | 31 | 43,4 | 53,8 | 1,170 | 1,707 | 3,444 | stop |
+| 1 O ripresa | INT8 | Codici | 261484 | 261441 | 43 | 59 | 38 | 42,1 | 51,9 | 1,053 | 1,724 | 2,192 | stop |
+| 1 O ripresa | INT8 | Riepilogo | 262000 | 261542 | 458 | 144 | 64 | 205,5 | 45,3 | 2,264 | 3,921 | 5,693 | length |
+| 1 O ripresa | NVFP4 | File | 260800 | 260768 | 32 | 123 | 96 | 21,2 | 32,2 | 1,825 | 4,632 | 5,557 | tool_calls |
+| 1 O ripresa | NVFP4 | Correzione | 260963 | 260922 | 41 | 320 | 144 | 24,8 | 44,7 | 1,683 | 5,483 | 8,856 | length |
+| 1 O ripresa | NVFP4 | Test | 261332 | 261282 | 50 | 212 | 112 | 73,7 | 69,7 | 0,727 | 2,526 | 3,869 | stop |
+| 1 O ripresa | NVFP4 | Codici | 261586 | 261543 | 43 | 75 | 54 | 65,1 | 61,5 | 0,693 | 1,547 | 1,913 | stop |
+| 1 O ripresa | NVFP4 | Riepilogo | 262000 | 261660 | 340 | 144 | 64 | 154,6 | 58,2 | 2,234 | 3,584 | 4,801 | length |
+| 1 M caldo | INT8 | File | 260801 | 260768 | 33 | 123 | 96 | 45,9 | 56,3 | 0,748 | 2,575 | 3,085 | tool_calls |
+| 1 M caldo | INT8 | Correzione | 260964 | 260923 | 41 | 312 | 90 | 55,5 | 51,0 | 0,776 | 2,330 | 7,090 | stop |
+| 1 M caldo | INT8 | Test | 261324 | 261275 | 49 | 118 | 31 | 54,2 | 64,5 | 0,955 | 1,424 | 2,998 | stop |
+| 1 M caldo | INT8 | Codici | 261484 | 261441 | 43 | 22 | 1 | 45,2 | 48,8 | 1,027 | 1,027 | 1,445 | stop |
+| 1 M caldo | INT8 | Riepilogo | 262000 | 261505 | 495 | 144 | 44 | 195,6 | 53,8 | 2,571 | 3,533 | 5,456 | length |
+| 1 M caldo | NVFP4 | File | 260801 | 260768 | 33 | 123 | 96 | 81,1 | 79,8 | 0,433 | 1,796 | 2,133 | tool_calls |
+| 1 M caldo | NVFP4 | Correzione | 260964 | 260923 | 41 | 320 | 144 | 112,1 | 77,4 | 0,397 | 2,508 | 4,626 | length |
+| 1 M caldo | NVFP4 | Test | 261333 | 261283 | 50 | 192 | 71 | 107,1 | 88,1 | 0,495 | 1,303 | 2,880 | stop |
+| 1 M caldo | NVFP4 | Codici | 261567 | 261524 | 43 | 76 | 55 | 104,9 | 75,7 | 0,438 | 1,122 | 1,443 | stop |
+| 1 M caldo | NVFP4 | Riepilogo | 262000 | 261642 | 358 | 144 | 64 | 486,3 | 84,0 | 0,766 | 1,552 | 2,590 | length |
+| 1 O caldo | INT8 | File | 260800 | 260768 | 32 | 123 | 96 | 67,1 | 54,0 | 0,508 | 2,586 | 3,070 | tool_calls |
+| 1 O caldo | INT8 | Correzione | 260963 | 260922 | 41 | 318 | 94 | 67,0 | 48,9 | 0,644 | 2,522 | 7,351 | stop |
+| 1 O caldo | INT8 | Test | 261329 | 261280 | 49 | 121 | 31 | 50,6 | 66,3 | 1,011 | 1,485 | 3,038 | stop |
+| 1 O caldo | INT8 | Codici | 261492 | 261449 | 43 | 22 | 1 | 51,0 | 45,9 | 0,900 | 0,900 | 1,361 | stop |
+| 1 O caldo | INT8 | Riepilogo | 262000 | 261513 | 487 | 144 | 45 | 183,6 | 52,5 | 2,689 | 3,590 | 5,637 | length |
+| 1 O caldo | NVFP4 | File | 260800 | 260768 | 32 | 123 | 96 | 115,6 | 87,2 | 0,305 | 1,497 | 1,841 | tool_calls |
+| 1 O caldo | NVFP4 | Correzione | 260963 | 260922 | 41 | 320 | 110 | 113,3 | 73,2 | 0,388 | 1,746 | 4,955 | length |
+| 1 O caldo | NVFP4 | Test | 261332 | 261282 | 50 | 132 | 41 | 118,3 | 83,1 | 0,451 | 0,921 | 2,246 | stop |
+| 1 O caldo | NVFP4 | Codici | 261506 | 261463 | 43 | 59 | 38 | 106,6 | 84,5 | 0,435 | 0,868 | 1,134 | stop |
+| 1 O caldo | NVFP4 | Riepilogo | 262000 | 261564 | 436 | 144 | 64 | 276,4 | 73,8 | 1,614 | 2,685 | 3,728 | length |
+| 2 M ripresa | INT8 | File | 260801 | 260768 | 33 | 59 | 32 | 11,4 | 16,3 | 3,397 | 5,556 | 7,021 | tool_calls |
+| 2 M ripresa | INT8 | Correzione | 260900 | 260859 | 41 | 320 | 144 | 15,2 | 33,4 | 2,808 | 8,405 | 12,664 | length |
+| 2 M ripresa | INT8 | Test | 261269 | 261219 | 50 | 113 | 31 | 45,9 | 55,6 | 1,134 | 1,689 | 3,365 | stop |
+| 2 M ripresa | INT8 | Codici | 261424 | 261381 | 43 | 57 | 36 | 31,2 | 31,2 | 1,410 | 2,736 | 3,239 | stop |
+| 2 M ripresa | INT8 | Riepilogo | 262000 | 261480 | 520 | 144 | 45 | 195,7 | 48,0 | 2,701 | 3,711 | 5,911 | length |
+| 2 M ripresa | NVFP4 | File | 260801 | 260768 | 33 | 123 | 96 | 22,7 | 34,6 | 1,766 | 4,503 | 5,279 | tool_calls |
+| 2 M ripresa | NVFP4 | Correzione | 260964 | 260923 | 41 | 320 | 97 | 26,7 | 47,9 | 1,573 | 3,475 | 8,480 | length |
+| 2 M ripresa | NVFP4 | Test | 261333 | 261283 | 50 | 117 | 41 | 70,9 | 71,2 | 0,794 | 1,371 | 2,654 | stop |
+| 2 M ripresa | NVFP4 | Codici | 261492 | 261449 | 43 | 72 | 51 | 76,6 | 72,1 | 0,593 | 1,241 | 1,592 | stop |
+| 2 M ripresa | NVFP4 | Riepilogo | 262000 | 261563 | 437 | 144 | 64 | 268,3 | 65,7 | 1,665 | 2,843 | 4,017 | length |
+| 2 O caldo | INT8 | File | 260800 | 260768 | 32 | 123 | 96 | 63,2 | 50,6 | 0,546 | 2,705 | 3,237 | tool_calls |
+| 2 O caldo | INT8 | Correzione | 260963 | 260922 | 41 | 302 | 98 | 54,0 | 49,6 | 0,785 | 2,434 | 7,084 | stop |
+| 2 O caldo | INT8 | Test | 261313 | 261264 | 49 | 141 | 65 | 47,3 | 56,9 | 1,089 | 2,267 | 3,765 | stop |
+| 2 O caldo | INT8 | Codici | 261496 | 261453 | 43 | 66 | 45 | 52,2 | 50,8 | 0,870 | 1,685 | 2,170 | stop |
+| 2 O caldo | INT8 | Riepilogo | 262000 | 261561 | 439 | 144 | 46 | 173,7 | 50,5 | 2,573 | 3,449 | 5,628 | length |
+| 2 O caldo | NVFP4 | File | 260800 | 260768 | 32 | 123 | 96 | 92,4 | 81,8 | 0,381 | 1,681 | 2,022 | tool_calls |
+| 2 O caldo | NVFP4 | Correzione | 260963 | 260922 | 41 | 320 | 127 | 113,8 | 79,3 | 0,393 | 1,937 | 4,619 | length |
+| 2 O caldo | NVFP4 | Test | 261332 | 261282 | 50 | 133 | 43 | 131,7 | 92,0 | 0,411 | 0,799 | 2,049 | stop |
+| 2 O caldo | NVFP4 | Codici | 261507 | 261464 | 43 | 80 | 59 | 105,2 | 93,1 | 0,437 | 1,064 | 1,297 | stop |
+| 2 O caldo | NVFP4 | Riepilogo | 262000 | 261586 | 414 | 144 | 64 | 712,0 | 84,1 | 0,610 | 1,412 | 2,461 | length |
+| 2 M caldo | INT8 | File | 260801 | 260768 | 33 | 59 | 32 | 60,9 | 49,0 | 0,580 | 1,283 | 1,784 | tool_calls |
+| 2 M caldo | INT8 | Correzione | 260900 | 260859 | 41 | 320 | 46 | 62,9 | 56,3 | 0,687 | 1,357 | 6,577 | length |
+| 2 M caldo | INT8 | Test | 261269 | 261219 | 50 | 180 | 63 | 60,2 | 65,8 | 0,867 | 1,863 | 3,797 | stop |
+| 2 M caldo | INT8 | Codici | 261491 | 261448 | 43 | 87 | 66 | 41,0 | 37,3 | 1,091 | 3,022 | 3,619 | stop |
+| 2 M caldo | INT8 | Riepilogo | 262000 | 261577 | 423 | 144 | 64 | 170,1 | 48,1 | 2,518 | 3,920 | 5,663 | length |
+| 2 M caldo | NVFP4 | File | 260801 | 260768 | 33 | 123 | 96 | 124,7 | 93,6 | 0,291 | 1,444 | 1,746 | tool_calls |
+| 2 M caldo | NVFP4 | Correzione | 260964 | 260923 | 41 | 320 | 81 | 117,4 | 80,2 | 0,380 | 1,295 | 4,579 | length |
+| 2 M caldo | NVFP4 | Test | 261333 | 261283 | 50 | 114 | 31 | 108,4 | 85,0 | 0,503 | 0,848 | 2,033 | stop |
+| 2 M caldo | NVFP4 | Codici | 261489 | 261446 | 43 | 73 | 52 | 104,1 | 91,4 | 0,450 | 1,000 | 1,250 | stop |
+| 2 M caldo | NVFP4 | Riepilogo | 262000 | 261561 | 439 | 144 | 44 | 437,6 | 76,6 | 1,033 | 1,727 | 3,107 | length |
+
+</details>
+
+**Correttezza.** Tutti i 12 cicli hanno chiamato lo strumento simulato sul percorso atteso e restituito i tre codici nell'ordine esatto. Il controllo della prima riga del riepilogo è riuscito 5 volte su 6 con INT8 e 4 su 6 con NVFP4. Sulla correzione il motore ha segnalato `finish_reason=length` in 2 cicli INT8 e in tutti e 6 i cicli NVFP4. Un'altra risposta INT8 ha prodotto 320 token con `stop`. I 320 token sono il limite ridotto del benchmark. Il profilo coding ordinario ne permette 32.768, incluso il ragionamento e nei limiti dello spazio disponibile.
+
+Nel terzo turno il controllo testuale congiunto di due assert, casi attesi e sintassi del generatore è riuscito in 2 cicli INT8 e 3 NVFP4. Le espressioni regolari possono respingere codice equivalente o accettare errori. Nessun codice generato è stato eseguito. Le poche prove e le diverse lunghezze delle risposte consentono di confrontare le prestazioni, ma non stabiliscono se la precisione della KV abbia causato errori di codice.
+
+#### Memoria, cache e I/O
+
+| Risorsa | KV INT8 | KV NVFP4 |
+|---|---:|---:|
+| KV allocata in VRAM | 3.181.379.584 byte | 1.920.991.232 byte |
+| Posti per esperti, serie 1 / 2 | 6.880 / 6.884 | 7.867 / 7.868 |
+| Cache su disco | 3.156.004.864 byte | 1.904.267.264 byte |
+| Avvio e controlli fino al servizio pronto (s), serie 1 / 2 | 32,868 / 31,637 | 32,891 / 32,827 |
+| Lettura interna del prefisso (s), serie 1 / 2 | 1,1247 / 1,1238 | 0,7148 / 0,7134 |
+| Letture del container a fine terzo ciclo (GiB), serie 1 / 2 | 86,11 / 89,11 | 57,55 / 53,98 |
+| Letture aggiuntive per il registro integrale (GiB) | 133,42 | 97,83 |
+
+Ogni ricreazione ha dato 260.768 token recuperati da disco al primo invio, 32 o 33 token nuovi, un solo ripristino e zero nuove scritture di conversazioni. Il ripristino è già incluso nel TTFT e nel totale. La KV più piccola ha liberato **1,17 GiB** e il server ha riservato più posti agli esperti. La VRAM totale è rimasta quasi piena. Entrambi i formati hanno toccato il limite di 1 GiB di swap del container, senza terminazioni per memoria esaurita.
+
+Le letture sono il contatore `rbytes` del dispositivo dati di Docker (`8:64` in queste prove) in `/sys/fs/cgroup/io.stat`. I tre cicli includono il caricamento del modello. Per il registro integrale mostriamo la differenza fra i campioni prima del conteggio preliminare e dopo la risposta. Sono byte sul dispositivo virtuale, con possibili riletture. Non indicano le letture fisiche dell'SSD di Windows. Vedi [come interpretare i contatori](#letture-e-scritture-su-disco).
+
+#### Registro senza riuso e profili ordinari
+
+Una misura per formato, dopo la seconda serie sullo stesso processo. Il registro è interamente nuovo, con server e cache del sistema già caldi. I test brevi mantengono lo slot da 262.144 token. I profili ordinari usano il proprio campionamento. I tempi indicati sono in secondi.
+
+| Carico | KV | Input | Riuso | Output | Lettura tok/s | Gen. tok/s | TTFT | Testo o tool | Totale |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Registro integrale | INT8 | 262000 | 0 | 144 | 3187,7 | 37,7 | 82,275 | 83,944 | 86,236 |
+| Chat | INT8 | 87 | 0 | 166 | 40,9 | 49,9 | 2,172 | 4,216 | 5,500 |
+| File | INT8 | 262 | 0 | 50 | 180,7 | 25,5 | 1,468 | 2,485 | 3,436 |
+| Correzione | INT8 | 352 | 311 | 566 | 24,0 | 44,7 | 1,746 | 9,007 | 14,408 |
+| Registro integrale | NVFP4 | 262000 | 0 | 144 | 3968,1 | 60,7 | 66,067 | 66,771 | 68,656 |
+| Chat | NVFP4 | 87 | 0 | 214 | 69,5 | 68,2 | 1,295 | 3,417 | 4,433 |
+| File | NVFP4 | 262 | 0 | 47 | 289,6 | 40,9 | 0,920 | 1,500 | 2,070 |
+| Correzione | NVFP4 | 349 | 308 | 263 | 41,0 | 55,8 | 1,015 | 2,100 | 5,725 |
+
+Su entrambi i formati la prima riga del registro integrale conteneva i tre codici corretti e la chat breve ha restituito l'orario atteso. In entrambi i test brevi di coding la richiesta di file era corretta, ma i controlli testuali sulla funzione e sul numero di assert non hanno confermato una correzione completa. Le risposte hanno lunghezze diverse.
+
+#### Ripetere il confronto KV
+
+1. A servizio inattivo e cartella pulita, usa `git switch --detach 50b948d` per NVFP4 e `git switch --detach e5f1da9` per INT8. Verifica le immagini e i pesi secondo il README di quella revisione. `git diff e5f1da9 50b948d -- compose.yaml` mostra entrambe le modifiche. Gli ID sono consultabili anche dopo la chiusura del branch di prova.
+2. Usa i volumi predefiniti distinti oppure imposta `BASALT_Q2K_KV_VOLUME` su un nuovo nome per ciascun formato. Segui [la preparazione](#preparare-il-prefisso-su-basalt) solo se manca lo stato. Per NVFP4 il nuovo volume ha ricevuto 260.769 token raw in 67,309 s e un solo token di uscita. Il primo campione a dimensione finale è arrivato altri 4,206 s dopo la POST. Per INT8 abbiamo riusato il prefisso sintetico già verificato. La preparazione iniziale INT8 da 109,845 s è storica e non fa parte delle misure abbinate.
+3. Prima di ogni serie esegui il [ripristino](#ripristinare-su-basalt) con la soglia per nuove scritture tornata a 262.153. Controlla che il formato attivo in `/metrics` sia quello previsto. Esegui i tre cicli nell'ordine della tabella, ogni volta con cronologia client nuova. Non ricreare il servizio tra i tre cicli.
+4. Alla fine della seconda serie usa il registro a tre codici (`$n = 2238`, `$pad = 2`) della prova Basalt in `git show 253cf48:README.md`. Verifica il conteggio con `/v1/messages/count_tokens`, poi usa `max_completion_tokens=144`, `reasoning_effort=low`, `reasoning_budget_tokens=48` e temperatura zero. Conferma 262.000 nuovi token, zero in cache. Infine ripeti le [misure brevi](#misure-brevi) con i due JSON del branch.
+5. Il primo tentativo della seconda serie INT8 si è interrotto per un errore di trasporto durante la POST anonima del terzo turno del secondo ciclo. Il primo ciclo aveva richiesto 29,092 s e raggiunto 46,3 tok/s al quinto turno. Il secondo si era fermato dopo due richieste da 2,973 e 7,753 s. Abbiamo escluso la serie parziale e ripetuto tutta la serie dopo la ricreazione. Le POST senza chiave devono restituire 401 prima della misura autenticata. Al termine ripristina `main` e verifica che il servizio usi INT8 e il suo volume originario.
 
 [Indice](#esperimenti-con-qwen4) · [Guida del branch](README.md)
 
@@ -349,6 +505,7 @@ Per ripetere una prova, consulta prima il README di quella revisione. A servizio
 | `73c0fef`, `deb1be9` | NVFP4 con cache della conversazione su disco | 58,240 s dopo riavvio e 46,496 s a caldo |
 | `0b98ff2` | Lettura diretta dei GGUF Q2_K | Formato respinto prima dell'inferenza, codice 2. Non avviare quel Compose |
 | `11863ad`, `7b62457`, `3383ab0` | Conversione ufficiale, verifica e cinque turni Q2_K | 1.022 tensori verificati, 122 con arrotondamento. 26,850 s al ripristino e 19,085 s a caldo |
+| `e5f1da9`, `50b948d` | Q2_K convertito con KV INT8 e NVFP4 | [60 turni a 262k](#confronto-diretto-fra-kv-int8-e-nvfp4), registro da 262.000 token nuovi e profili ordinari |
 
 Il [confronto operativo](#confronto-operativo-a-262k) distingue i cicli con e senza ripristino e il ticket modificato. La procedura di conversione è nella sezione «Conversione locale di Qwen4 per Basalt» del README su `main` e `motore/basalt`. Il [controllo I/O](#basalt-q2_k-a-262k) usa la configurazione di `3383ab0`.
 
@@ -531,7 +688,7 @@ La preparazione è un’operazione separata dal costo della conversione. Come ne
 
 Il primo tentativo del ticket modificato dopo il riavvio è stato interrotto al controllo senza chiave del turno 5. I quattro turni precedenti hanno impiegato 8,009 s, 9,789 s, 2,959 s e 1,233 s. Servizio ancora operativo, nessun quinto invio autenticato. Per la tabella abbiamo ripetuto l’intera sequenza sul nuovo container. Il nuovo processo ha ripristinato 260.768 token in 1,129 s e letto 33 token nuovi. Tutte le sequenze completate hanno restituito il percorso atteso dello strumento e recuperato i tre codici. Il controllo esatto della prima riga del riepilogo è riuscito tre volte su quattro e fallito con ticket modificato a processo caldo. Il secondo turno ha raggiunto il limite in tre sequenze. Il controllo testuale del terzo turno del ciclo principale ha trovato i due casi richiesti ma non la sintassi attesa del generatore. La qualità del codice non è stata verificata con esecuzione. La chat breve successiva ha risposto con l’orario corretto, 87 token nuovi e 185 di uscita, lettura 76,7 tok/s e generazione 61,7 tok/s. Primo token in 1,179 s, primo testo in 3,108 s, totale 4,176 s.
 
-#Per le letture del volume e del disco fisico su chat brevi consulta il [controllo I/O di Basalt](#basalt-q2_k-a-262k).
+Per le letture del volume e del disco fisico su chat brevi consulta il [controllo I/O di Basalt](#basalt-q2_k-a-262k). Il [confronto a pack invariato](#confronto-diretto-fra-kv-int8-e-nvfp4) misura l'effetto del formato della cache.
 
 ### Confronto operativo a 262k
 
@@ -618,6 +775,8 @@ La prova locale teneva sempre uno slot da 262.144, anche per la chat. Il contain
 [Indice](#esperimenti-con-qwen4) · [Guida del branch](README.md)
 
 ## Cache persistente e coding
+
+Per la prova con lo stesso pack Q2_K e due formati della cache KV vedi [i risultati di INT8 e NVFP4](#confronto-diretto-fra-kv-int8-e-nvfp4).
 
 **Questa serie confronta llama.cpp Q2_K con Basalt NVFP4.** A finestra piena e con il prefisso già su disco, i cinque turni hanno richiesto 26,763 s e 58,240 s rispettivamente. Il [confronto dai medesimi GGUF Q2_K](#prove-con-i-gguf-q2_k) riporta i risultati di Tandem e di Basalt con la conversione ufficiale. Quest’ultimo ha richiesto 26,850 s. Le istruzioni per la sequenza di richieste sono comuni.
 
