@@ -1,4 +1,4 @@
-# Stessa release, ambiente Python della build verificata e sorgente del convertitore.
+# Use the verified Python environment and converter source from the same release.
 FROM local-ai/basalt:0.10.0-a4cfc94f
 USER 0:0
 WORKDIR /opt/source

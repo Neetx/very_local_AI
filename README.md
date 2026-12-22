@@ -1,15 +1,15 @@
-# Qwen4 a 262k con Basalt
+# Qwen4 with Basalt at 262k
 
-**Qwen4-35B-A3B** in un container Docker con chat web e API compatibili con OpenAI. Basalt 0.10.0 usa pesi Q2_K e cache KV NVFP4. Una richiesta alla volta, **262.144 token** tra input, ragionamento e risposta.
+Run **Qwen4-35B-A3B** locally in one Docker container with a web chat and an OpenAI-compatible API. Basalt 0.10.0 uses Q2_K weights and an NVFP4 KV cache. The server handles one request at a time with **262,144 tokens** for input, reasoning and output combined.
 
-[Prima installazione su Linux e Windows](#installazione) · [Verifica delle API](#verifica-delle-api) · [Benchmark](EXPERIMENTS.md) · [Regole per gli agenti](AGENTS.md)
+[Linux and Windows setup](#installation) · [API checks](#api-checks) · [Benchmarks](EXPERIMENTS.md) · [Agent instructions](AGENTS.md)
 
-## Avvio rapido
+## Quick start
 
-Dopo la [prima installazione](#installazione), apri **Bash o PowerShell 7.4+** nella radice del repository.
+After [first-time setup](#installation), open **Bash or PowerShell 7.4+** in the repository root. If you are switching engines, wait for active requests to finish. Starting `llm` replaces the previous engine in this Compose project.
 
 <details>
-<summary>Solo dopo i benchmark · ripristina le impostazioni per la chat</summary>
+<summary>After benchmarking, reset these variables before starting a chat</summary>
 
 - Bash · `unset BASALT_Q2K_KV_VOLUME BASALT_KV_WRITE_FROM`
 - PowerShell · `$env:BASALT_Q2K_KV_VOLUME = $env:BASALT_KV_WRITE_FROM = $null`
@@ -21,45 +21,45 @@ docker compose config --quiet && docker compose up -d --wait --no-build --pull n
 docker compose ps
 ```
 
-Quando compare `healthy`, apri [**http://127.0.0.1:8081/**](http://127.0.0.1:8081/), incolla la chiave di `api-key.txt` senza `Bearer` e seleziona **Chat**. Lascia **Salty** disattivato per parlare direttamente con Qwen4. La chiave sblocca anche la console di gestione. Evita di inserirla nell’URL.
+Once the service is `healthy`, open [**Basalt web chat**](http://127.0.0.1:8081/), paste the value of `api-key.txt` without `Bearer` and select **Chat**. Leave **Salty** off to talk directly to Qwen4. The key also unlocks the management console. Keep it out of URLs.
 
-Per fermare il servizio usa `docker compose stop llm`. Chat e API sono accessibili solo dal PC locale.
+Run `docker compose stop llm` to stop the service. Both ports are local to this PC.
 
-## Client OpenAI
+## OpenAI clients
 
-Imposta l’URL di base `http://127.0.0.1:8080/v1`, il modello `qwen4` e la stessa chiave della chat.
+Use `http://127.0.0.1:8080/v1` as the base URL, `qwen4` as the model and the same API key as the web chat.
 
-| Esempio di richiesta | Ragionamento | Budget incluso nell’uscita | Uscita massima |
+| Example request | Reasoning effort | Reasoning budget | Max output including reasoning |
 |---|---|---:|---:|
-| [Chat](chat.json) | low | 2.048 | 8.192 |
-| [Coding agent](coding-agent.json) | high | 8.192 | 32.768 |
+| [Chat](chat.json) | low | 2,048 | 8,192 |
+| [Coding agent](coding-agent.json) | high | 8,192 | 32,768 |
 
-I JSON sono esempi per `POST /v1/chat/completions`. Il client deve inviare i parametri a ogni turno. L’esempio di coding simula `read_file` senza accedere ai file del PC.
+These JSON files are sample bodies for `POST /v1/chat/completions`. Send the settings with each request. The coding example simulates `read_file` without accessing local files.
 
-## Installazione
+## Installation
 
-Servono circa **57 GB** per i pesi, più spazio per immagini e cache. Il [Compose](compose.yaml) è lo stesso per entrambi i sistemi. Su Linux nativo non serve WSL.
+Allow **57 GB** for the original and converted weights, plus space for images and cache. Both platforms use the same [Compose file](compose.yaml). Native Linux runs without WSL.
 
-- **Linux x86-64** · Bash, OpenSSL, curl, [Docker Engine](https://docs.docker.com/engine/install/) con Buildx e Compose che supporti [`gpus: all`](https://docs.docker.com/reference/compose-file/container-spec/#gpus), driver NVIDIA compatibile con CUDA 13.2 e [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-- **Windows x64** · PowerShell 7.4+, driver NVIDIA e Docker Desktop con WSL 2 e container Linux.
+- **Linux x86-64** · Bash, OpenSSL, curl, [Docker Engine](https://docs.docker.com/engine/install/) with Buildx and Compose support for [`gpus: all`](https://docs.docker.com/reference/compose-file/container-spec/#gpus), a CUDA 13.2-compatible NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- **Windows x64** · PowerShell 7.4+, an NVIDIA driver and Docker Desktop with WSL 2 and Linux containers.
 
-Il test completo è stato eseguito su Windows 11 con RTX 5070 Ti da 16 GB e 16 GB di RAM. Per Linux abbiamo verificato la sintassi Bash e la creazione della chiave in un container. Manca una prova completa su host Linux nativo.
+The full setup was tested on Windows 11 with an RTX 5070 Ti (16 GB) and 16 GB of RAM. Bash syntax and key creation were checked in a Linux container. A full test on a native Linux host is still pending.
 
 <details>
-<summary><strong>Prima installazione passo per passo</strong> · chiave, GPU, pesi e volumi</summary>
+<summary><strong>First-time setup</strong> · API key, GPU, weights and volumes</summary>
 
-Dalla radice del repository, esegui solo il blocco del tuo sistema e prosegui nella stessa sessione con [immagine e GPU](#immagine-e-gpu). Fermati al primo errore.
+In the repository root, run the block for your OS, then continue with [Image and GPU](#image-and-gpu) in the same shell. Stop at the first error.
 
 **Linux · Bash**
 
-Se Docker non vede la GPU dopo aver installato il Toolkit, [configura il runtime NVIDIA](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#configuring-docker). Questi comandi valgono per Docker di sistema con systemd. Il riavvio può interrompere gli altri container.
+If Docker cannot see the GPU after installing the toolkit, [configure the NVIDIA runtime](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#configuring-docker). These commands assume system-wide Docker with systemd. Restarting Docker may interrupt other containers.
 
 ```bash
 sudo nvidia-ctk runtime configure --runtime=docker
 sudo systemctl restart docker
 ```
 
-Prepara la chiave e i nomi dei file e dei volumi.
+Create the key once and set the file and volume names.
 
 ```bash
 if [[ ! -e api-key.txt ]]; then
@@ -73,7 +73,7 @@ src=/models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
 dst=/out/pack/Qwen4-35B-A3B-Q2_K-compat.basalt
 ```
 
-Con Docker standard il [secret su file](https://docs.docker.com/reference/compose-file/container-spec/#secrets) mantiene i permessi dell’host. Se `id -u` è diverso da `1000`, verifica a chi appartiene l’UID 1000 prima di concedergli la lettura con `setfacl -m u:1000:r api-key.txt`. Procedi solo se è un account fidato.
+With standard Docker, [file-based secrets](https://docs.docker.com/reference/compose-file/container-spec/#secrets) keep their host permissions. The container runs as UID 1000. If `id -u` differs, check who owns UID 1000. Grant read access with `setfacl -m u:1000:r api-key.txt` only if you trust that account.
 
 **Windows · PowerShell**
 
@@ -90,7 +90,7 @@ $src = '/models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf'
 $dst = '/out/pack/Qwen4-35B-A3B-Q2_K-compat.basalt'
 ```
 
-### Immagine e GPU
+### Image and GPU
 
 ```sh
 docker compose config --quiet && docker compose build llm
@@ -98,43 +98,43 @@ docker run --rm --pull never --gpus all --network none --entrypoint nvidia-smi "
 docker volume ls -q
 ```
 
-Controlla che compaia la GPU prima di scaricare i pesi. Per i volumi già pronti passa direttamente alle verifiche.
+Check that the GPU appears before downloading weights. For existing volumes, skip creation and go straight to verification.
 
-### Pesi Q2_K
+### Q2_K weights
 
-Se `qwen4-models` contiene già i tre GGUF (27,86 GB), vai alla [verifica](#verifica-dei-gguf). Per un volume vuoto scegli **una sola** delle due fonti.
+If `qwen4-models` already contains all three GGUF files (27.86 GB), [verify them](#verify-the-gguf-files). For an empty volume, choose **one** source.
 
-**Download da ggml-org** alla revisione fissata. Il comando riprende anche un download interrotto della stessa revisione.
+**Download from ggml-org** at the pinned revision. Resume interrupted downloads only from the same revision.
 
 ```sh
 docker volume create qwen4-models
 docker run --rm --pull never --read-only --cap-drop ALL --security-opt no-new-privileges --user 0:0 -v qwen4-models:/models -w /models --entrypoint curl "$image" --proto '=https' --proto-redir '=https' --fail-early -fL --retry 4 -C - -O 'https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/06c1bf24df22f0045948928730f4ac8169a81f30/Qwen4-35B-A3B-Q2_K-0000[1-3]-of-00003.gguf'
 ```
 
-**In alternativa**, copia i tre file già presenti in `models/`.
+**Or copy the three local files** from `models/`.
 
 ```sh
 docker volume create qwen4-models
 docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 0:0 -v "${PWD}/models:/src:ro" -v qwen4-models:/models --entrypoint cp "$image" --update=none /src/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf /src/Qwen4-35B-A3B-Q2_K-00002-of-00003.gguf /src/Qwen4-35B-A3B-Q2_K-00003-of-00003.gguf /models/
 ```
 
-### Verifica dei GGUF
+### Verify the GGUF files
 
-Procedi solo con tre `OK` rispetto a [SHA256SUMS](SHA256SUMS), anche se i file erano già presenti.
+Check [SHA256SUMS](SHA256SUMS) even for existing files. Continue only after all three checks return `OK`.
 
 ```sh
 docker run --rm --pull never --network none --read-only --cap-drop ALL -v qwen4-models:/models:ro -v "${PWD}/SHA256SUMS:/SHA256SUMS:ro" -w /models --entrypoint sha256sum "$image" -c /SHA256SUMS
 ```
 
-### Conversione locale di Qwen4 per Basalt
+### Convert Qwen4 for Basalt
 
-Il [convertitore ufficiale](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/convert.py) conserva gli esperti Q2_K e converte alcune proiezioni in BF16. Prepara la sua immagine anche per verificare un pack esistente.
+The [official converter](https://github.com/jesdga95/basalt/blob/a4cfc94f798402d9895a55a68fdd3fafcc6ec429/tools/convert/convert.py) keeps Q2_K expert blocks and converts some projections to BF16. Build the image even if you only need to verify an existing pack.
 
 ```sh
 docker build --network=none --pull=false -t "$convert" -f Dockerfile.convert .
 ```
 
-**Solo per un pack nuovo**, controlla la compatibilità, poi crea il volume e converti senza rete né GPU.
+**For a new pack only**, check compatibility, then create the volume and convert offline without GPU access.
 
 ```sh
 docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --tmpfs /tmp:rw,nosuid,nodev,size=128m -v qwen4-models:/models:ro "$convert" --gguf "$src" --out /tmp/control.basalt --no-vision --dry-run --compat-bf16
@@ -148,23 +148,23 @@ docker run --rm --pull never --network none --read-only --cap-drop ALL --securit
 docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "${volume}:/out" --entrypoint chmod "$convert" 600 "$dst"
 ```
 
-**Per ogni pack**, richiedi `verify: OK`, nessun tensore saltato e nessuna differenza imprevista. Confronta lo SHA-256 con [quello di riferimento](EXPERIMENTS.md#basalt).
+**For every pack**, require `verify: OK`, no skipped tensors and no unexpected differences. Compare the SHA-256 with the [reference digest](EXPERIMENTS.md#basalt).
 
 ```sh
 docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --tmpfs /tmp:rw,nosuid,nodev,size=128m -v qwen4-models:/models:ro -v "${volume}:/out:ro" "$convert" --verify "$dst" --gguf "$src" --workers 1
 docker run --rm --pull never --network none --read-only --cap-drop ALL -v "${volume}:/out:ro" --entrypoint sha256sum "$convert" "$dst"
 ```
 
-### Volume di stato
+### State volume
 
-Crea il volume NVFP4 **solo se manca**. Lascialo vuoto per la chat. Gli stati su disco non sono cifrati e il salvataggio automatico delle conversazioni è disattivato. Tieni separati gli stati INT8.
+Create the NVFP4 volume **only if missing**. An empty state directory is enough for chat. Stored states are unencrypted. The default configuration disables automatic conversation saves. Keep INT8 states separate.
 
 ```sh
 docker volume create "$state" &&
 docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges --user 0:0 -v "${state}:/state" --entrypoint /usr/bin/install "$image" -d -m 700 -o 1000 -g 1000 /state/conversations
 ```
 
-Verifica i permessi (`700 1000:1000`) e la lettura della chiave (nessun errore), poi passa all’[avvio rapido](#avvio-rapido).
+Check the permissions (`700 1000:1000`) and confirm the key is readable (exit code 0). Continue with [Quick start](#quick-start).
 
 ```sh
 docker run --rm --pull never --network none --read-only --cap-drop ALL -v "${state}:/state:ro" --entrypoint stat "$image" -c '%a %u:%g' /state/conversations
@@ -173,12 +173,12 @@ docker compose run --rm --no-deps --entrypoint /usr/bin/test llm -r /run/secrets
 
 </details>
 
-## Verifica delle API
+## API checks
 
-Controlla [lo stato](http://127.0.0.1:8080/health) (`loaded=true`). Con la chiave, `/v1/models` deve mostrare `qwen4` con `context_length=262152` (8 token riservati). La POST anonima deve restituire **401**.
+Check [server health](http://127.0.0.1:8080/health) for `loaded=true`. With authentication, `/v1/models` should report `qwen4` and `context_length=262152` (8 reserved tokens). The anonymous POST must return **401**.
 
 <details>
-<summary><strong>Comandi di verifica per Bash e PowerShell</strong></summary>
+<summary><strong>Verification commands for Bash and PowerShell</strong></summary>
 
 **Linux · Bash**
 
@@ -201,12 +201,19 @@ $headers = @{Authorization='Bearer '+(Get-Content -Raw api-key.txt).Trim()}
 </details>
 
 <details>
-<summary><strong>Provenienza e limiti dei pesi</strong></summary>
+<summary><strong>Weight provenance and limitations</strong></summary>
 
-[ggml-org](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30) dichiara come [origine](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/blob/06c1bf24df22f0045948928730f4ac8169a81f30/.src_sha) [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/849378c8db0d4537b7c6731738147378729d8920) (Apache 2.0). La [conversione](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/raw/06c1bf24df22f0045948928730f4ac8169a81f30/convert.log) usa la [calibrazione di pcuenq](https://huggingface.co/pcuenq/qwen4-imatrix). Q2_K può ridurre la precisione rispetto a Q4_K_M. Gli hash identificano i file pubblicati, senza certificarne la qualità.
+[ggml-org](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30) identifies [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/849378c8db0d4537b7c6731738147378729d8920) (Apache 2.0) as the [source revision](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/blob/06c1bf24df22f0045948928730f4ac8169a81f30/.src_sha). The [conversion](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/raw/06c1bf24df22f0045948928730f4ac8169a81f30/convert.log) used [pcuenq’s calibration matrix](https://huggingface.co/pcuenq/qwen4-imatrix). Q2_K can reduce accuracy compared with Q4_K_M. Hashes establish file identity only.
 
-Il [Dockerfile](Dockerfile) verifica la firma Minisign del manifest di Basalt, la revisione e i digest. Il [convertitore](Dockerfile.convert) usa un archivio separato con SHA-256 fissato, da un commit non firmato, e controlla `uv.lock` e `pyproject.toml` rispetto alla release. Il pack esclude visione e MTP.
+The [Dockerfile](Dockerfile) checks the Minisign signature on the Basalt manifest, the revision and the digests. The [converter](Dockerfile.convert) uses a separate archive pinned by SHA-256 from an unsigned commit. It checks `uv.lock` and `pyproject.toml` against the release. The pack omits vision and MTP.
 
 </details>
 
-**Nuove prove.** Controlla `git status --short --branch`, crea un branch per prova con `git switch -c prova/<motore>-<variante>-262k` e registra i risultati in [EXPERIMENTS.md](EXPERIMENTS.md). Cambiare branch lascia invariato il container. Mantieni privati chiavi, pesi e stati.
+<details>
+<summary><strong>Other engines and new experiments</strong></summary>
+
+`main` and `motore/basalt` share this setup. See `motore/llama-cpp`, `motore/tandem` and `motore/magnitude` for the other engines. Magnitude has its own key and API path.
+
+Check `git status --short --branch`, create a branch per test with `git switch -c prova/<engine>-<variant>-262k` and record results in [EXPERIMENTS.md](EXPERIMENTS.md). Switching branches leaves the running container unchanged. Keep secrets, weights and state private.
+
+</details>

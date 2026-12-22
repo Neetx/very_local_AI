@@ -5,7 +5,7 @@ services:
     pull_policy: never
     platform: linux/amd64
     gpus: all
-    # Spazio per Docker nella VM WSL standard da 7,71 GiB.
+    # Leave room for Docker in the default 7.71 GiB WSL VM.
     mem_limit: 6656m
     memswap_limit: 7680m
     stop_grace_period: 90s
@@ -15,8 +15,8 @@ services:
     security_opt: [no-new-privileges:true]
     pids_limit: 2048
     ports:
-      - "127.0.0.1:8080:8080" # API OpenAI
-      - "127.0.0.1:8081:8081" # Chat e console Basalt
+      - "127.0.0.1:8080:8080" # OpenAI-compatible API
+      - "127.0.0.1:8081:8081" # Basalt chat and console
     volumes:
       - weights:/models:ro
       - state:/state
@@ -35,10 +35,10 @@ services:
       start_period: 180s
       retries: 4
 
-    # 262.144 token utili più gli 8 riservati dal server.
-    # I due listener condividono il secret. Docker li pubblica solo sul loopback del PC.
-    # La soglia ordinaria supera la finestra. Solo per preparare il
-    # prefisso sintetico si imposta BASALT_KV_WRITE_FROM=260760.
+    # 262,144 usable tokens plus 8 reserved by the server.
+    # Both listeners share the secret and bind to loopback on the host.
+    # The normal write threshold exceeds the context window. Set
+    # BASALT_KV_WRITE_FROM=260760 only to prepare the synthetic prefix.
     command: >-
       /models/pack/Qwen4-35B-A3B-Q2_K-compat.basalt --alias qwen4
       --host 0.0.0.0 --port 8080 --api-key-file /run/secrets/api_key
