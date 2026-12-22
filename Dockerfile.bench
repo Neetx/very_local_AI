@@ -1,0 +1,21 @@
+FROM nvidia/cuda:13.2.1-runtime-ubuntu24.04@sha256:4c17c2e7474ca1d470428b25e87e95756f51e7da3b663859894a03bc5a7ebdae
+
+# Client ufficiale W1 e W4, separato dal server, senza GPU.
+RUN apt-get update && apt-get install -y --no-install-recommends python3
+ADD --checksum=sha256:ac112cd8bea8a3e39e12aafa411294f359c82723a50ad960d056694d7a9ecf41 \
+    https://codeload.github.com/ewhacc/tandem.cpp/tar.gz/e3c76c5b21c74beb215fbae27c4e229fa22587e4 /tmp/tandem.tar.gz
+WORKDIR /src
+RUN --network=none tar -xzf /tmp/tandem.tar.gz --strip-components=1 --wildcards \
+    '*/tandem/bench/*' '*/docs/*.md' '*/src/*.cpp' && rm /tmp/tandem.tar.gz
+WORKDIR /src/tandem/bench
+# Stesse richieste, con autenticazione locale. Stampa solo misure numeriche e booleani.
+RUN --network=none sed -i 's|headers={"Content-Type"|headers={"Authorization": "Bearer " + open("/run/secrets/api_key").read().strip(), "Content-Type"|' common.py w4_longctx.py \
+    && sed -i '/^        return m$/i\        m.pop("reasoning")\n        print(json.dumps(m), flush=True)' w1_gsm8k.py \
+    && sed -i '/^            m1, t1 = stream_chat/a\            print(json.dumps({k: v for k, v in m1.items() if k != "reasoning"}), flush=True)' w4_longctx.py \
+    && sed -i '/^            r = rows\[-1\]$/a\            print(json.dumps(dict(r, prompt2=m2["prompt_tokens"])), flush=True)' w4_longctx.py \
+    && grep -q 'Authorization' common.py && grep -q 'Authorization' w4_longctx.py \
+    && grep -q 'm.pop("reasoning")' w1_gsm8k.py && grep -q 'prompt2=' w4_longctx.py \
+    && test -s data/gsm8k_test.jsonl && test -s /src/src/llama.cpp \
+    && python3 -m py_compile common.py w1_gsm8k.py w4_longctx.py
+USER 1000:1000
+ENTRYPOINT ["python3", "-B", "-u"]

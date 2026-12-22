@@ -1,52 +1,27 @@
-# Qwen4 su Tandem con Unsloth e MTP a 262.144 token
+# Replica di Tandem 0.7.0 con Qwen4 su RTX 5070 Ti
 
-**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+Branch `prova/tandem-070-mtp-w1-16k`. Per il risultato vedi [la misura locale e il confronto con i 266 tok/s](TANDEM.md). Per il coding a 262.144 token vedi [la configurazione Basalt consigliata](RISULTATI.md#scelta-attuale-per-il-coding-a-262k).
 
-Tandem 0.7.3 con MTP ha generato 26,17 tok/s in chat e 30,60 nella correzione. A 16.316 e 131.072 token ha trovato i tre codici con il primo token dopo 16,67 e 114,07 s. Il risultato a finestra piena qui sotto usa la stessa configurazione.
-
-Branch `prova/tandem-mtp-confronto-262k`. La prova usa Windows, Docker Desktop, WSL 2, un Ryzen 5 3600, 16 GB di RAM e una RTX 5070 Ti da 16 GB. Il server è in [compose.yaml](compose.yaml).
-
-## Cosa misuriamo
-
-**Prova a 262.144 token completata con WSL standard** il 21 dicembre 2026. Driver 610.88. La VM disponeva di 7,71 GiB. Docker limitava il servizio a 6,5 GiB di RAM più 1 GiB di swap. Una richiesta a modello caricato, per ciascuna configurazione.
-
-| Variante | Input nuovo | Output | Lettura | Generazione | Primo frammento | Testo visibile | Totale |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Questo ramo, WSL standard | 262.000 | 144 | 1.011,3 tok/s | **17,40 tok/s** | 259,25 s | 263,52 s | 267,46 s |
-| `a7ebfbf`, WSL a 10 GiB | 262.000 | 144 | 1.014,0 tok/s | 16,64 tok/s | 258,52 s | 262,97 s | 267,12 s |
-
-I tre file hanno superato la verifica SHA-256. Controllati il caricamento della testa, un solo slot da 262.144, `/health` e `/v1/models` 200, modello `qwen4` e rifiuto della POST senza chiave con HTTP 401. Entrambe le prove hanno elaborato l'intero input con zero token riusati e recuperato i tre codici esatti nella prima riga. Ricevuti `[DONE]` e `finish_reason=length`. Il limite breve tronca la spiegazione dopo i codici. Il motore ha accettato 80 delle 124 proposte MTP in ogni prova, circa il 64,5%. Il conteggio separato del ragionamento non è disponibile.
-
-Su WSL standard la lettura del prompt ha impiegato 259,07 s e la generazione 8,22 s. Al termine Windows aveva 3.034 MiB di RAM libera e la GPU solo 261 MiB di VRAM libera. Il servizio non ha subito arresti per memoria esaurita e riportava zero swap in uso. Docker indicava circa 681 GB di letture cumulative del container, diverse dai byte fisici sul dispositivo. L'aumento temporaneo della RAM della VM non ha dato un vantaggio significativo in questa singola coppia di prove. Il confronto non garantisce il comportamento su sessioni di coding prolungate.
-
-Gli stessi pesi con i batch automatici avevano esaurito la memoria sia nella VM standard (`2c30063`) sia a 10 GiB (`9961e15`).
-
-## Confronto con il repository Tandem
-
-Gli [autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riportano 266 tok/s con 5070 Ti, i5-12400F, 16 GB di RAM, un client e generazione greedy su v0.7.0. Il loro dato di attesa iniziale a 16k è una prova separata. Il [launcher](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem-run.py) seleziona UD-Q4_K_XL con la testa MTP Q8_0 separata. Qui proviamo quei pesi con una finestra utile da 262.144. WSL e il cgroup mostrano al motore meno di 16 GB. La prova non è una replica del contesto o del sistema operativo degli autori.
-
-Usiamo [v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) perché corregge l'allocazione della cache della testa MTP con contesti lunghi e include `tandem-server`. Il piano nativo evita il launcher Python e non richiede script di avvio. In base alla [guida](https://github.com/ewhacc/tandem.cpp/blob/v0.7.3/docs/tuning.md) usiamo mmap, uno slot e cache RAM aggiuntiva dei prompt disattivata. Il piano sceglie la cache degli esperti, la collocazione degli embedding e il numero di token anticipati.
-
-Le due varianti con batch automatico hanno esaurito la memoria durante la lettura. Su questa configurazione il [percorso automatico](https://github.com/ewhacc/tandem.cpp/blob/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e/src/llama-context.cpp#L330-L406) può portare il batch alla dimensione dell'intero contesto. Limitiamo ogni blocco a 8.192 token e il relativo microbatch a 2.048. Si legge sempre l'intero input con un solo turno.
-
-`LLAMA_LAYER_MAJOR=1`, `LLAMA_MOE_STREAM=2` e `LLAMA_MOE_STREAM_READ=1` conservano la lettura per strato. Limitiamo a 512 il microbatch MTP e a 64 MiB il buffer di transito delle letture. `LLAMA_MOE_ARENA_RESERVE_MIB=3584` lascia spazio per le altre allocazioni quando viene dimensionata la [memoria per gli esperti](https://github.com/ewhacc/tandem.cpp/blob/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e/src/llama-moe-cache.cpp#L1944-L1951). La cache RAM dei prompt e i checkpoint aggiuntivi sono disabilitati per questa prova.
+Questa è una prova separata con uno slot da 16.384 token, su richiesta esplicita. Usa il server `llama-server` compilato **dal fork Tandem**, i due GGUF UD-Q4_K_XL e la testa MTP Q8_0. Le richieste dei programmi ufficiali W1 e W4 hanno i propri limiti. I profili chat e coding del ramo a 262k non si applicano qui. Il client è temporaneo e si collega solo a 127.0.0.1. Il servizio Compose è sempre e solo `llm`.
 
 ## Origine dei file
 
-- Il [Dockerfile](Dockerfile) usa l'archivio verificato del commit [24fcb784](https://github.com/ewhacc/tandem.cpp/commit/24fcb784f1d6297fec969eec540e2eaa9e2a4c6e) e due immagini NVIDIA CUDA 13.2.1 fissate per digest. Compilazione per sm_120 con tre processi e senza rete dopo aver ottenuto i sorgenti e le dipendenze Ubuntu. I pacchetti apt non sono fissati a uno snapshot. Un digest non è una firma.
+- Il [Dockerfile](Dockerfile) usa l'archivio verificato del commit [e3c76c5b](https://github.com/ewhacc/tandem.cpp/commit/e3c76c5b21c74beb215fbae27c4e229fa22587e4) e due immagini NVIDIA CUDA 13.2.1 fissate per digest. Compilazione per sm_120 con tre processi e senza rete dopo aver ottenuto i sorgenti e le dipendenze Ubuntu. I pacchetti apt non sono fissati a uno snapshot. GitHub non riporta una firma verificata per il commit. SHA-256 dell'archivio `ac112cd8bea8a3e39e12aafa411294f359c82723a50ad960d056694d7a9ecf41`. Un digest non è una firma.
 - I [due shard Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q4_K_XL) e la [testa MTP](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/3260a77d6f04ad2a5b227b1915b6a1d148140fad/MTP) occupano 38,25 GB. Usare Q8_0 aggiornata il 7 dicembre, successiva all'[aggiornamento della testa di Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B/commit/e45bb9529f2e6c3f4c2c91984926a3e1619f296d). La testa DFlash non fa parte di questa prova.
 - Unsloth dichiara come base [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B). La quantizzazione dinamica è del distributore, che pubblica anche una matrice di calibrazione. Non servono quella matrice o script remoti in esecuzione. Manca una prova indipendente della revisione esatta usata nella conversione come un riferimento `.src_sha` verificabile. Gli hash corrispondono ai file LFS alla revisione fissata.
 
 ## Riproduzione manuale
 
-Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>-262k`.
+Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>`.
 
 ```powershell
-git switch prova/tandem-mtp-confronto-262k
+git switch prova/tandem-070-mtp-w1-16k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
 if ($LASTEXITCODE) { throw 'Build non riuscita' }
+docker build -f Dockerfile.bench -t local-ai/tandem-bench:0.7.0-e3c76c5b .
+if ($LASTEXITCODE) { throw 'Build client non riuscita' }
 $image = docker compose config --images
 docker image inspect $image --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
 docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi $image -L
@@ -86,120 +61,66 @@ Richiedi `OK` per ogni file elencato in [SHA256SUMS](SHA256SUMS). Il trasferimen
 
 ### Avvio
 
-Controlla il piano prima del caricamento. Devono comparire il modello UD-Q4_K_XL, la testa MTP separata e il contesto da 262.144.
+Conferma i flag del [launcher 0.7.0](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem-run.py#L454-L529) e di [run_cell.py](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/run_cell.py#L41-L54) nella [configurazione](compose.yaml). `--tandem-plan` appartiene al successivo binario `tandem-server`. Non avviare il launcher di download né aggiungere `--fast`, profili di sampling, limiti al reasoning o tuning della prova a 262k. La VM ha 7,71 GiB. Lascia in vigore la protezione del container con 6.656 MiB di RAM e ulteriori 1.024 MiB di swap.
 
 ```powershell
-$argsPiano = (docker compose config --format json | ConvertFrom-Json).services.llm.command
-docker compose run --rm --no-deps -T llm --tandem-plan @argsPiano
-```
-
-```powershell
+docker run --rm --pull never --network none --read-only --gpus all $image --help
 docker compose up -d --force-recreate --no-build --pull never llm
-docker compose ps -a
-$api = 'http://127.0.0.1:8080'
-$base = "$api/v1"
-$id = 'qwen4'
-$headers = @{ Authorization = 'Bearer ' + (Get-Content -Raw .\api-key.txt).Trim() }
-(Invoke-WebRequest "$api/health" -NoProxy -SkipHttpErrorCheck).StatusCode
-(Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data | Select-Object id
+docker compose ps
 ```
 
-Attendi HTTP 200 e l'alias `qwen4`. La salute del servizio da sola non dimostra che la finestra si riempia. In una seconda finestra controlla il consumo di memoria. In caso di pressione persistente e GPU ferma interrompi il solo servizio con `docker compose stop llm`.
+Aspetta il completamento del caricamento. Controlla stato, modello e dimensione dello slot senza generare testo né riscaldare la cache con altre richieste.
 
 ```powershell
-nvidia-smi
-docker stats --no-stream
-docker compose exec -T llm cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memory.swap.current
-wsl -d docker-desktop --exec cat /proc/pressure/memory
+$api='http://127.0.0.1:8080'
+$base="$api/v1"
+$id='qwen4'
+$headers=@{Authorization='Bearer '+(Get-Content -Raw -LiteralPath 'api-key.txt').Trim()}
+
+Invoke-RestMethod "$api/health" -NoProxy
+(Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data.id
+$props = Invoke-RestMethod "$api/props" -Headers $headers -NoProxy -MaximumRedirection 0
+$props.total_slots
+$props.default_generation_settings.n_ctx
 ```
 
-## Impostazioni del client
+### Generazione su W1
 
-Base URL OpenAI `http://127.0.0.1:8080/v1`, modello `qwen4`, Bearer dal file `api-key.txt`. Usa un solo turno di testo alla volta. I due JSON sono esempi di parametri per il client, non prove di prestazione. Lo strumento fittizio di coding descrive un formato di risposta. Non esegue operazioni reali.
-
-| Profilo | Ragionamento | Budget ragionamento | Uscita totale | Margine teorico per input |
-|---|---|---:|---:|---:|
-| [Chat](chat.json) | low | 2.048 | 8.192 | 253.952 |
-| [Coding agent](coding-agent.json) | high | 8.192 | 32.768 | 229.376 |
-
-Nell'input rientrano template, cronologia, risultati degli strumenti e istruzioni. Il ragionamento è compreso nell'uscita. Con 262.000 token già in ingresso restano solo 144 token per completare il turno. Una prova di carico a finestra piena non misura la qualità di una modifica al codice o la stabilità di una sessione lunga.
-
-## Prova a finestra piena
-
-Il registro sintetico include tre codici circa al 5%, 50% e 95% del testo. La risposta deve riportarli in ordine nella prima riga e poi continuare con una spiegazione. Si usa il profilo di misura di Magnitude con ragionamento limitato a 48 token per verificare la prima riga prima del limite di 144. Esegui la prova a motore pronto, senza richieste concorrenti.
+[Dockerfile.bench](Dockerfile.bench) estrae [il client degli autori](https://github.com/ewhacc/tandem.cpp/tree/v0.7.0/tandem/bench) dallo stesso archivio. Aggiunge la lettura del secret, rimuove il ragionamento dalle metriche W1 dopo la correzione e stampa i soli numeri e valori booleani per domanda. W4 riporta anche il conteggio del secondo input. Non cambia la formula della velocità, le domande o il criterio di correzione. Il client Python usa la libreria standard dentro Docker. Nessuna installazione Python sul PC, nessun accesso del client ai modelli. Il file di risultato va a `/dev/null`.
 
 ```powershell
-$n = 2238
-$pad = 2
-$intro="Leggi tutto il registro dei servizi. Solo tre righe iniziano con ALLARME. Memorizza i loro codici a sei cifre nell'ordine in cui compaiono.`n"
-$end="Fine del registro. Scrivi sulla prima riga solo i tre codici ALLARME, in ordine, separati da spazi. Poi proponi dieci controlli tecnici per indagare le anomalie, con una frase dettagliata per ciascun controllo."
-$records="Esecuzione {0:D5} | ordini | risposta 200 | durata {1:D3} ms | righe {2:D4}`nEsecuzione {0:D5} | indice aggiornato | documenti {2:D4} | attesa {1:D3} ms`nEsecuzione {0:D5} | coda elaborata | tentativi 1 | ritardo {3:D3} ms`nEsecuzione {0:D5} | archivio salvato | dimensione {2:D4} KiB | blocchi {3:D3}`n"
-$righe = for ($i = 0; $i -lt $n; $i++) {
-    if ($i -eq [math]::Floor($n * 0.05)) { "ALLARME 456729 | ordini`n" }
-    if ($i -eq [math]::Floor($n * 0.50)) { "ALLARME 831605 | indice`n" }
-    if ($i -eq [math]::Floor($n * 0.95)) { "ALLARME 274193 | archivio`n" }
-    $records -f $i,(($i*17+13)%1000),(($i*613+19)%10000),(($i*41+73)%1000)
-}
-$testo = $intro + ($righe -join '') + 'Conferme' + (' OK' * $pad) + "`n" + $end
-$messaggi = @(@{role='user'; content=$testo})
-$prova = @{model=$id; messages=$messaggi; reasoning_effort='low'} | ConvertTo-Json -Depth 6
-$prompt = Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $prova -NoProxy -MaximumRedirection 0
-$test = @{content=$prompt.prompt; add_special=$true; parse_special=$true} | ConvertTo-Json -Compress
-$conta = Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0
-$numero = $conta.tokens.Count
-$numero
+$cid = docker compose ps -q llm
+$client = 'local-ai/tandem-bench:0.7.0-e3c76c5b'
+if (!$cid) {throw 'Manca il server'}
+$opts = @('--rm','--pull','never','--network',"container:$cid",'--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','192m','--memory-swap','192m','--env','NO_PROXY=127.0.0.1','-v',"${PWD}/api-key.txt:/run/secrets/api_key:ro")
+docker run @opts $client w1_gsm8k.py --port 8080 --model qwen4 --n 200 --conc 1 --max-tokens 2048 --out /dev/null
 ```
 
-Controlla il conteggio prima di inviare la chat. Con la revisione indicata punta a 262.000 token di input. Se necessario varia `$pad` di un'unità per token e rifai solo il conteggio. Il dato definitivo è `usage.prompt_tokens`. Il primo invio senza credenziali deve essere rifiutato con HTTP 401.
+Confronta il valore finale `gen_tok_s` con 266. A concorrenza 1 la formula è `Σ(completion_tokens − 1) / Σ(gen_s)`. Conta anche i frammenti di ragionamento e misura il tempo fra il primo e l'ultimo frammento di ciascuna risposta. La mediana del tempo al primo token è il valore in posizione `n // 2` partendo da zero nella lista ordinata, come nel client. Il tempo di avvio è separato.
+
+### Testo lungo W4
+
+Arresta W1 alla fine del campione, ricrea il server e aspetta `healthy`. Riesegui i controlli dell'API prima di W4. L'input nominale è di 16.384 token. Leggi i conteggi restituiti dal server per entrambi i turni. Sullo slot da 16.384 lo spazio residuo ha limitato la seconda generazione.
 
 ```powershell
-$body = @{
-    model=$id; messages=$messaggi; temperature=0
-    reasoning_effort='low'; reasoning_budget_tokens=48; max_tokens=144
-    cache_prompt=$false; stream=$true; stream_options=@{include_usage=$true}
-} | ConvertTo-Json -Depth 8 -Compress
-$anonima = Invoke-WebRequest "$base/chat/completions" -Method Post -ContentType 'application/json' -Body $body -NoProxy -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 30
-if ($anonima.StatusCode -ne 401) { throw 'Controllare autenticazione' }
+docker compose stop llm
+docker compose up -d --force-recreate --no-build --pull never --wait --wait-timeout 180 llm
+if ($LASTEXITCODE) {throw 'Server non pronto'}
+$cid = docker compose ps -q llm
+$client = 'local-ai/tandem-bench:0.7.0-e3c76c5b'
+if (!$cid) {throw 'Manca il server'}
+$opts = @('--rm','--pull','never','--network',"container:$cid",'--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','192m','--memory-swap','192m','--env','NO_PROXY=127.0.0.1','-v',"${PWD}/api-key.txt:/run/secrets/api_key:ro")
+docker run @opts $client w4_longctx.py --port 8080 --model qwen4 --lengths 16384 --depths 0.1,0.5,0.9 --max-tokens 512 --corpus /src --out /dev/null
 ```
 
-Leggi gli eventi in PowerShell senza salvare il flusso. Il primo frammento di contenuto o ragionamento conta come TTFT. Il primo testo visibile esclude il ragionamento. Entrambi i tempi includono la chiamata HTTP locale, escludono costruzione e conteggio del prompt e ignorano i pacchetti vuoti.
+### Controlli e ripristino
+
+Per osservare memoria e collegamento della GPU durante il benchmark usa un altro terminale. Arresta il servizio in modo ordinato se la VM entra in stallo. Non modificare la RAM di WSL e non svuotare le cache del sistema.
 
 ```powershell
-$handler = [Net.Http.HttpClientHandler]::new()
-$handler.AllowAutoRedirect = $false
-$handler.UseProxy = $false
-$client = [Net.Http.HttpClient]::new($handler)
-$client.Timeout = [TimeSpan]::FromMinutes(60)
-$req = [Net.Http.HttpRequestMessage]::new('POST', "$base/chat/completions")
-$req.Headers.Add('Authorization', $headers.Authorization)
-$req.Content = [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json')
-$primo = $visibile = $uso = $tempi = $fine = $null
-$risposta = ''
-$cronometro = [Diagnostics.Stopwatch]::StartNew()
-try {
-    $http = $client.Send($req, [Net.Http.HttpCompletionOption]::ResponseHeadersRead)
-    [void]$http.EnsureSuccessStatusCode()
-    $lettore = [IO.StreamReader]::new($http.Content.ReadAsStream())
-    while ($null -ne ($linea = $lettore.ReadLine())) {
-        if ($linea -eq 'data: [DONE]') { break }
-        if (!$linea.StartsWith('data: ')) { continue }
-        $evento = $linea.Substring(6) | ConvertFrom-Json
-        if ($evento.usage) { $uso = $evento.usage }
-        if ($evento.timings) { $tempi = $evento.timings }
-        if (!$evento.choices.Count) { continue }
-        $delta = $evento.choices[0].delta
-        if ($evento.choices[0].finish_reason) { $fine = $evento.choices[0].finish_reason }
-        if (!$primo -and ($delta.content -or $delta.reasoning_content)) { $primo = $cronometro.ElapsedMilliseconds }
-        if (!$visibile -and $delta.content) { $visibile = $cronometro.ElapsedMilliseconds }
-        $risposta += $delta.content
-    }
-    $cronometro.Stop()
-} finally { $client.Dispose() }
-if ($linea -ne 'data: [DONE]' -or !$uso -or !$tempi) { throw 'Misura incompleta' }
-"TTFT $primo ms, testo $visibile ms, totale $($cronometro.ElapsedMilliseconds) ms, fine $fine"
-$uso | Select-Object prompt_tokens, completion_tokens, prompt_tokens_details | Format-List
-$tempi | Select-Object prompt_n, cache_n, prompt_per_second, predicted_per_second, time_to_first_token_ms | Format-List
-($risposta.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
+nvidia-smi --query-gpu=memory.used,memory.free,utilization.gpu,pcie.link.gen.current,pcie.link.width.current --format=csv
+docker compose exec -T llm cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.swap.current /sys/fs/cgroup/memory.events /sys/fs/cgroup/io.stat /proc/pressure/memory
+docker compose stop llm
 ```
 
-Per confrontare le richieste controlla che `prompt_n` corrisponda al conteggio iniziale, che i token in cache siano zero e che la prima riga sia esatta. La lettura e la generazione sono le velocità riportate dal motore. La preparazione dei pesi prima della richiesta è esclusa dal cronometro.
+Torna al branch `prova/basalt-q2k-conversione-262k` con la cartella di lavoro pulita, controlla il pack e segui il README di quel branch per riavviare il servizio. Il cambio di branch da solo lascia attivo il container precedente.
