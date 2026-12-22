@@ -3,8 +3,8 @@ services:
     image: magnitudedev/magnitude:0.3.47@sha256:213bb8af9e7114158fd7649f09de7248e9bb86e9d585ee5685bace4f691e43bb
     platform: linux/amd64
     gpus: all
-    # Lascia spazio al backend Docker nella VM WSL da 7,71 GiB.
-    # Fino a 1 GiB di swap oltre a 6,5 GiB di RAM.
+    # Leave room for Docker in the 7.71 GiB WSL VM.
+    # Allow up to 1 GiB of swap in addition to 6.5 GiB of RAM.
     mem_limit: 6656m
     memswap_limit: 7680m
     cpus: '8.0'
@@ -18,7 +18,7 @@ services:
       - "127.0.0.1:8080:10100"
     dns: ["127.0.0.1"]
     environment:
-      # Cerca i GGUF esistenti senza copiarli.
+      # Discover existing GGUF files without copying them.
       LLAMA_CACHE: /models
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=512m,mode=1777

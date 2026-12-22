@@ -6,7 +6,7 @@
   "messages": [
     {
       "role": "user",
-      "content": "Un rilascio parte alle 09:40. La migrazione dura 95 minuti. I test durano 35 minuti e iniziano 20 minuti prima della fine della migrazione. A che ora finisce il rilascio? Rispondi in italiano con l'orario e una frase di spiegazione."
+      "content": "A release starts at 09:40. The migration takes 95 minutes. Tests take 35 minutes and start 20 minutes before the migration ends. When does the release finish? Give the time and one sentence explaining your answer."
     }
   ]
 }
