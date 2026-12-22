@@ -1,6 +1,16 @@
 # Tandem v0.7.0 e i 266 tok/s su Qwen4
 
-**Con uno slot da 16.384 abbiamo ottenuto 100,41 tok/s su W1, 197 risposte corrette su 200.** Il massimo per una domanda è 130,17 tok/s. Il dato pubblicato di 266 tok/s non è stato raggiunto sul nostro PC Windows con Docker e WSL 2.
+**Il massimo aggregato locale su W1 è 111,72 tok/s a 8.192 token. A 16.384 abbiamo misurato 100,41 tok/s.** Entrambi i campioni hanno 197 risposte corrette su 200. Anche la singola risposta più veloce, 144,13 tok/s, è sotto i 266 dichiarati. Abbiamo replicato i carichi pubblici su Windows con Docker e WSL 2. Il motore ha accesso a meno RAM di quella installata sul PC.
+
+| Carico | Finestra | Generazione | Primo token mediano | Corrette |
+|---|---:|---:|---:|---:|
+| W1 su 200 domande | 8.192 | 111,72 tok/s | 1,118 s | 197/200 |
+| W1 su 200 domande | 16.384 | 100,41 tok/s | 1,166 s | 197/200 |
+| W4 sul testo da 16k, primo turno | 16.384 | 69,37 tok/s | 13,63 s | 3/3 |
+| W4 sul testo da 16k, primo turno | 20.480 | 63,36 tok/s | 15,57 s | 3/3 |
+| W4 sullo stesso testo, secondo turno completo | 20.480 | 105,59 tok/s | 1,45 s | 3/3 |
+
+W1 riporta la velocità aggregata. W4 riporta le mediane di tre posizioni, con 15.558–15.560 token reali al primo turno. I dettagli includono anche il secondo turno troncato a 16.384.
 
 ## Che cosa dichiara il progetto
 
@@ -41,6 +51,35 @@ Le [statistiche interne](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/src/ll
 - **I/O**. Il motore conta 663,2 GiB letti nella memoria degli esperti per prompt e generazione nel complesso. Il contatore di lettura del dispositivo del volume nel cgroup è cresciuto di 664,36 GiB durante W1. Sono letture cumulative della VM, non una misura dei byte fisicamente letti dalle celle NVMe. Lo swap finale del container era circa 258 MiB, senza OOM.
 - **Interpretazione**. C'è evidenza di letture continue anche a finestra ridotta. Non abbiamo una misura equivalente sul PC dell'autore. Non è possibile attribuire tutti i secondi persi a WSL, SSD, CPU o MTP separatamente.
 
+### Slot da 8.192
+
+Branch `prova/tandem-070-mtp-w1-8k`. Rispetto allo slot da 16.384 cambia solamente il parametro `-c` nel server. Stesso ordine delle domande, stesso client e stessi parametri di campionamento. Il numero di token effettivamente generati è diverso.
+
+| Finestra | Domande | Corrette | Input | Output | Generazione s | tok/s W1 | Picco per domanda tok/s | TTFT mediano s | Totale s |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8.192 | 1–40 | 39/40 | 4029 | 10.345 | 97,612 | 105,57 | 144,13 | 1,171 | 148,033 |
+| 8.192 | 1–100 | 99/100 | 10.308 | 25.336 | 230,571 | 109,45 | 144,13 | 1,110 | 348,976 |
+| 8.192 | 1–200 | 197/200 | 21.054 | 52.856 | 471,309 | 111,72 | 144,13 | 1,118 | 703,780 |
+
+Il client ufficiale stampa **111,7 tok/s** con 52.656 token nel numeratore. A 8k la velocità aggregata è il 42,00% del dato dichiarato e supera quella a 16k dell'11,27%. Includendo le attese si ottengono 75,10 tok/s. Avvio separato di 42,129 s. Prima domanda da 109 token, 121 in uscita, primo frammento a 5,707 s e generazione a 27,62 tok/s. Picco alla domanda 36 su 152 token di uscita. Una risposta ha raggiunto il limite.
+
+| Contatore del server dopo W1 | 8.192 | 16.384 |
+|---|---:|---:|
+| Capacità cache GPU su 20.400 MiB di esperti | 10.369,34 MiB | 10.170,12 MiB |
+| Proposte MTP massime dopo la scelta automatica | 3 | 2 |
+| Proposte accettate / generate | 37.310 / 46.207 | 34.610 / 40.256 |
+| Percentuale accettata | 80,75% | 85,97% |
+| Coppie token-esperto trovate in VRAM durante la generazione | 95,61% | 95,33% |
+| Letture di esperti durante la generazione | 150.739 | 167.967 |
+| GiB letti dal motore, prompt e generazione | 609,6 | 663,2 |
+| GiB letti dal dispositivo del volume nel cgroup | 610,58 | 664,36 |
+| Swap finale del container | 215 MiB | 258 MiB |
+| Processi terminati per memoria esaurita | 0 | 0 |
+
+Il passaggio a 8k ha liberato circa 199 MiB per gli esperti, portando la cache sopra la soglia del 50%. Ha ridotto le letture complessive e ha permesso al motore di proporre tre token alla volta. Il solo cambio di finestra non basta per avvicinare i 266 tok/s. Le due serie non isolano gli effetti di RAM, cache, accelerazione MTP o variazioni delle risposte.
+
+Una prima esecuzione a 8k si è interrotta dopo 75 richieste. Sulle prime 40 aveva ottenuto 112,42 tok/s e 38/40. Dopo il riavvio di Docker e la nuova verifica dei pesi abbiamo ripetuto l'intero campione dal principio. Le tabelle contengono solo esecuzioni complete. Lo scarto fra i due tentativi sulle stesse 40 domande suggerisce cautela nel leggere piccoli vantaggi.
+
 ## Prompt lungo W4
 
 [W4](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/w4_longctx.py) estrae testo da `docs/**/*.md` e `src/*.cpp` del tag in prova. SHA-256 del testo completo concatenato in UTF-8 `b9f23093c3535aba25beeec5ef86b4294925700b1f14a21cb12eabd0a57dfcdf`. Il programma stima quanti caratteri usare per ottenere 16.384 token, poi inserisce due parole. L'input effettivo varia e comprende il template. W4 cerca le parole anche nel ragionamento e calcola i tok/s col tempo dal primo frammento alla fine della richiesta. Questo criterio differisce leggermente da quello W1. T2 continua la conversazione di T1. Solo la prima richiesta della serie parte con un processo appena avviato.
@@ -54,6 +93,30 @@ Le [statistiche interne](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/src/ll
 | 90% | 15560 / 16036 | 512 / 346 | 12,81 / 2,78 | 69,37 / 96,11 | 2/2 |
 
 Avvio separato di 39,233 s. Primo token **14,61 s alla prima richiesta**, mediana **13,63 s** su tre posizioni, contro 11,6 s nella tabella degli autori. T2 mediano 1,41 s. Mediana della generazione T1 69,37 tok/s. Le sei parole sono state ritrovate. Ogni T2 si è fermato a 16.382 token totali. Le velocità di T2 qui coprono solo una risposta parziale rispetto al limite richiesto di 512 token. Swap finale 897 MiB, nessun OOM.
+
+### W4 con slot da 20.480 e stesse tre richieste iniziali
+
+Branch `prova/tandem-070-mtp-w4-20k`. Il primo turno ha lo stesso testo e lo stesso numero di token di ingresso della prova a 16.384. La seconda richiesta include la risposta appena prodotta e può quindi avere una lunghezza diversa. Cambia solo `-c` nella configurazione Compose. Il client resta su `--lengths 16384`. Questa è una verifica con spazio per l'uscita e non un test con 20.480 token di testo in ingresso.
+
+| Profondità | Input T1 / T2 | Output T1 / T2 | TTFT T1 / T2 in s | Generazione T1 / T2 in tok/s | Parole ritrovate |
+|---:|---:|---:|---:|---:|---:|
+| 10% | 15560 / 16052 | 512 / 512 | 16,88 / 1,27 | 63,36 / 107,46 | 2/2 |
+| 50% | 15558 / 16050 | 512 / 512 | 15,57 / 1,45 | 63,33 / 105,59 | 2/2 |
+| 90% | 15560 / 16029 | 512 / 512 | 15,43 / 2,26 | 66,95 / 94,43 | 2/2 |
+
+Avvio separato di 40,585 s. Attesa alla prima richiesta 16,88 s. Mediane del primo token di 15,57 s e 1,45 s nei due turni. Le mediane di generazione sono **63,36 e 105,59 tok/s**. Tutte le sei risposte hanno raggiunto i 512 token e tutte le sei parole sono state riconosciute. Cache GPU per gli esperti di 10.070,51 MiB, 1.940 proposte accettate su 2.247, 69,1 GiB letti dal motore, 873 MiB di swap finali e nessun OOM.
+
+## Ripetere le misure
+
+Salva le modifiche prima di cambiare branch. Ogni branch contiene i file Compose, i due Dockerfile, le somme SHA-256 e i comandi PowerShell nel proprio README. Git non cambia il server in esecuzione. Per ogni sessione verifica i file e ricrea il container. Usa un processo appena avviato anche per W4, separatamente da W1. La cartella di lavoro deve essere pulita prima del cambio di branch.
+
+| Misura | Branch | Impostazione |
+|---|---|---|
+| W1 con la finestra del programma di benchmark | `prova/tandem-070-mtp-w1-8k` | 8.192 |
+| W1 con il valore del launcher e W4 con secondo turno limitato | `prova/tandem-070-mtp-w1-16k` | 16.384 |
+| W4 con spazio per 512 token a ogni turno | `prova/tandem-070-mtp-w4-20k` | 20.480 |
+
+Tutte le sessioni complete hanno superato i controlli su `/health`, modello autenticato `qwen4`, slot verificato in `/props` e HTTP 401 alla POST senza chiave. La versione e gli hash identificano sorgente e pesi. Il progetto non pubblica informazioni sufficienti a certificare la corrispondenza esatta con la macchina degli autori.
 
 ## Cosa scegliere
 

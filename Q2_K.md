@@ -200,6 +200,8 @@ Cinque richieste in **29,201 s** con 726 token prodotti. Dal secondo al quinto t
 
 ## Perché il README di Tandem riporta 266 tok/s con 16 GB
 
+La [replica locale con Tandem v0.7.0 e i carichi ufficiali](TANDEM.md) ha raggiunto 111,72 tok/s a 8k e 100,41 tok/s a 16k su W1. I risultati storici qui sotto usano la v0.7.3 con slot da 262.144.
+
 La [riga della versione 0.7.0](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/README.md#qwen4-35b-a3b-by-card-and-ram) si riferisce davvero a una RTX 5070 Ti da 16 GB e **16 GB di RAM di sistema**. La riga da 64 GB riporta 274 tok/s. La sola quantità di RAM installata non spiega il divario con il nostro PC. I 266 sono token generati al secondo con Qwen4 UD-Q4_K_XL, testa MTP aggiornata, un utente e scelta greedy. Gli 11,6 s nell’ultima colonna misurano il primo token con un prompt da 16k. La tabella non pubblica 266 tok/s dopo un prompt di 262.000 token.
 
 Gli autori separano nei [risultati dettagliati](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/docs/results.md) le domande brevi e le prove a contesto lungo. Con un utente, [W1](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/w1_gsm8k.py#L46-L52) divide la somma dei token prodotti dopo il primo per la somma dei tempi tra primo e ultimo token. [W4](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem/bench/w4_longctx.py#L60-L80) misura separatamente le latenze su input lunghi. La riga riassuntiva non documenta tutti i parametri necessari a replicare esattamente il dato, tra cui la lunghezza esatta dei prompt usati per quei 266 tok/s.

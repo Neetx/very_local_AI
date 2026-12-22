@@ -41,7 +41,7 @@ services:
       - -np
       - "1"
       - -c
-      - "16384"
+      - "20480"
       - --cache-ram
       - "0"
       - --spec-type

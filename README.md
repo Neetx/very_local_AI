@@ -1,8 +1,8 @@
 # Replica di Tandem 0.7.0 con Qwen4 su RTX 5070 Ti
 
-Branch `prova/tandem-070-mtp-w1-16k`. Per il risultato vedi [la misura locale e il confronto con i 266 tok/s](TANDEM.md). Per il coding a 262.144 token vedi [la configurazione Basalt consigliata](RISULTATI.md#scelta-attuale-per-il-coding-a-262k).
+Branch `prova/tandem-070-mtp-w4-20k`. Per il risultato vedi [la misura locale e il confronto con i 266 tok/s](TANDEM.md). Per il coding a 262.144 token vedi [la configurazione Basalt consigliata](RISULTATI.md#scelta-attuale-per-il-coding-a-262k).
 
-Questa è una prova separata con uno slot da 16.384 token, su richiesta esplicita. Usa il server `llama-server` compilato **dal fork Tandem**, i due GGUF UD-Q4_K_XL e la testa MTP Q8_0. Le richieste dei programmi ufficiali W1 e W4 hanno i propri limiti. I profili chat e coding del ramo a 262k non si applicano qui. Il client è temporaneo e si collega solo a 127.0.0.1. Il servizio Compose è sempre e solo `llm`.
+Questa è una prova separata con uno slot da 20.480 token per completare le due risposte da 512 token. Usa il server `llama-server` compilato **dal fork Tandem**, i due GGUF UD-Q4_K_XL e la testa MTP Q8_0. Esegui solo W4 in questo branch. La finestra contiene il prompt nominale da 16.384 token, la prima risposta e il secondo turno completo. Per W1 vedi `prova/tandem-070-mtp-w1-16k`. I profili chat e coding del ramo a 262k non si applicano qui. Il client è temporaneo e si collega solo a 127.0.0.1. Il servizio Compose è sempre e solo `llm`.
 
 ## Origine dei file
 
@@ -15,7 +15,7 @@ Questa è una prova separata con uno slot da 16.384 token, su richiesta esplicit
 Usa PowerShell 7.4 o successivo nella directory del repository. Servono Docker Desktop con WSL 2 e container Linux, il driver NVIDIA e spazio nel disco virtuale Docker. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Il cambio di ramo non sostituisce il container in esecuzione. Per una variante nuova crea prima un branch dedicato con `git switch -c prova/<motore>-<variante>`.
 
 ```powershell
-git switch prova/tandem-070-mtp-w1-16k
+git switch prova/tandem-070-mtp-w4-20k
 docker compose config --quiet
 docker compose config --images
 docker compose build llm
@@ -84,28 +84,11 @@ $props.total_slots
 $props.default_generation_settings.n_ctx
 ```
 
-### Generazione su W1
-
-[Dockerfile.bench](Dockerfile.bench) estrae [il client degli autori](https://github.com/ewhacc/tandem.cpp/tree/v0.7.0/tandem/bench) dallo stesso archivio. Aggiunge la lettura del secret, rimuove il ragionamento dalle metriche W1 dopo la correzione e stampa i soli numeri e valori booleani per domanda. W4 riporta anche il conteggio del secondo input. Non cambia la formula della velocità, le domande o il criterio di correzione. Il client Python usa la libreria standard dentro Docker. Nessuna installazione Python sul PC, nessun accesso del client ai modelli. Il file di risultato va a `/dev/null`.
-
-```powershell
-$cid = docker compose ps -q llm
-$client = 'local-ai/tandem-bench:0.7.0-e3c76c5b'
-if (!$cid) {throw 'Manca il server'}
-$opts = @('--rm','--pull','never','--network',"container:$cid",'--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','192m','--memory-swap','192m','--env','NO_PROXY=127.0.0.1','-v',"${PWD}/api-key.txt:/run/secrets/api_key:ro")
-docker run @opts $client w1_gsm8k.py --port 8080 --model qwen4 --n 200 --conc 1 --max-tokens 2048 --out /dev/null
-```
-
-Confronta il valore finale `gen_tok_s` con 266. A concorrenza 1 la formula è `Σ(completion_tokens − 1) / Σ(gen_s)`. Conta anche i frammenti di ragionamento e misura il tempo fra il primo e l'ultimo frammento di ciascuna risposta. La mediana del tempo al primo token è il valore in posizione `n // 2` partendo da zero nella lista ordinata, come nel client. Il tempo di avvio è separato.
-
 ### Testo lungo W4
 
-Arresta W1 alla fine del campione, ricrea il server e aspetta `healthy`. Riesegui i controlli dell'API prima di W4. L'input nominale è di 16.384 token. Leggi i conteggi restituiti dal server per entrambi i turni. Sullo slot da 16.384 lo spazio residuo ha limitato la seconda generazione.
+[Dockerfile.bench](Dockerfile.bench) estrae [il client degli autori](https://github.com/ewhacc/tandem.cpp/tree/v0.7.0/tandem/bench) dallo stesso archivio. Aggiunge la lettura del secret, rimuove il ragionamento dalle metriche W1 dopo la correzione e stampa i soli numeri e valori booleani per domanda. W4 riporta anche il conteggio del secondo input. Non cambia la formula della velocità, le domande o il criterio di correzione. Il client Python usa la libreria standard dentro Docker. Nessuna installazione Python sul PC, nessun accesso del client ai modelli. Il file di risultato va a `/dev/null`. Usa un processo appena avviato. Imposta il testo a 16.384 token nominali e controlla i due input effettivi.
 
 ```powershell
-docker compose stop llm
-docker compose up -d --force-recreate --no-build --pull never --wait --wait-timeout 180 llm
-if ($LASTEXITCODE) {throw 'Server non pronto'}
 $cid = docker compose ps -q llm
 $client = 'local-ai/tandem-bench:0.7.0-e3c76c5b'
 if (!$cid) {throw 'Manca il server'}
