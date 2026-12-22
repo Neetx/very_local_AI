@@ -26,3 +26,19 @@ id_ed25519
 *.bundle
 *.har
 *.dmp
+*.gguf.part
+*.basalt.part
+*.safetensors.part
+/slots/
+/conversations/
+*.trace
+
+# File locali di Windows e degli editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*.tmp
+*~
+/.idea/
+/.vscode/
