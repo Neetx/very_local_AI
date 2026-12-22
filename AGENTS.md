@@ -1,14 +1,15 @@
 # Istruzioni per gli agenti
 
-## Un branch per ogni prova
+## Organizzazione degli esperimenti
 
-- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Conserva i branch precedenti e lascia `main` come riferimento funzionante. Non unire le prove in `main` senza richiesta.
-- Registra nel branch la configurazione effettiva, i comandi riproducibili, i risultati e i limiti. Più controlli della medesima configurazione, come chat e coding agent con parametri per richiesta, appartengono alla stessa prova. Una nuova variante di tuning richiede un altro branch.
-- Controlla la corrispondenza tra branch, immagine e servizio attivo. Git non cambia il container in esecuzione. Per ripristinare il riferimento usa `git switch main` e `docker compose up -d` dopo aver salvato le modifiche della prova.
+- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
+- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto del servizio
 
-- Su `prova/tandem-q2k-statico` usa `--n-cpu-moe 17`, microbatch 128 e cache KV q8_0. Una ripartizione diversa richiede un altro branch. In `--tandem-plan` controlla che la ripartizione esplicita escluda la cache automatica degli esperti.
+- Per il profilo statico derivato da `0018dd4` usa `--n-cpu-moe 17`, microbatch 128 e cache KV q8_0. Una ripartizione diversa richiede un altro branch. In `--tandem-plan` controlla che la ripartizione esplicita escluda la cache automatica degli esperti.
 
 - Mantieni un solo servizio Compose (`llm`), la GPU NVIDIA, il modello `qwen4` e la base URL `http://127.0.0.1:8080/v1`. La macchina di riferimento ha 16 GB di VRAM e 16 GB di RAM. Parti da un solo slot, 262.144 token totali e solo testo.
 - `compose.yaml` contiene la configurazione effettiva. `README.md` deve permettere di riprodurla a mano da PowerShell. Mantieni comandi Docker standard. Non introdurre script di avvio, installatori personalizzati, proxy o wrapper.
@@ -17,7 +18,7 @@
 
 ## Confronto Q2_K a 262k
 
-- In `prova/tandem-q2k-cache-262k` usa la stessa ripartizione statica con 17 strati di esperti sulla CPU e `--spec-type none`. Prima del caricamento confronta SHA256SUMS e i file dei profili con `prova/llama-cpp-cache-262k`. Usa gli stessi tre GGUF nel volume `qwen4-models`. Non sostituire i pesi con Q4, NVFP4 o versioni arrotondate.
+- In `motore/tandem` usa la stessa ripartizione statica con 17 strati di esperti sulla CPU e `--spec-type none`. Prima del caricamento confronta SHA256SUMS e i file dei profili con `motore/llama-cpp`. Usa gli stessi tre GGUF nel volume `qwen4-models`. Non sostituire i pesi con Q4, NVFP4 o versioni arrotondate.
 - Il volume `qwen4-tandem-kv-073` contiene solo lo stato di Tandem. Directory `/state/slots` privata dell'utente 1000 con permessi 0700. Usa 0600 per il file. Non sovrascrivere stati preesistenti. Non trasferire file fra versioni o motori. Non salvare chat, output, ragionamento, segreti o altri dati privati.
 - Prepara il solo prefisso sintetico di 260.768 token prima delle risposte come descritto in [CACHE.md](CACHE.md#preparare-il-prefisso). Mantieni un solo slot e un solo client. Verifica gli endpoint degli slot con e senza chiave. Dopo aver ricreato il container verifica `n_saved`, `n_restored`, `cache_n`, `prompt_n` e i token di cache della risposta. Conserva la cronologia in memoria per i cinque turni e simula esclusivamente il tool dichiarato.
 - Annota tempi e limiti in [Q2_K.md](Q2_K.md) e aggiorna [RISULTATI.md](RISULTATI.md). Separa la prova a GGUF identici dal ramo di compatibilità Basalt. I tempi di ripristino dello slot sono esterni alle POST su Tandem e llama.cpp. Confronta il totale dal servizio pronto.
