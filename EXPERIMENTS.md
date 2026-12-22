@@ -1,6 +1,6 @@
 # Qwen4 experiments
 
-The default on `main` and `motore/basalt` is **Basalt 0.10.0 with converted Q2_K weights and an NVFP4 KV cache**. The test PC has a 16 GB RTX 5070 Ti, a Ryzen 5 3600 and 16 GB of RAM. It runs Windows 11 with Docker Desktop and WSL 2. The default VM has 7.71 GiB. One client uses a single slot with 262,144 usable tokens.
+The default on `main` and `engine/basalt` is **Basalt 0.10.0 with converted Q2_K weights and an NVFP4 KV cache**. The test PC has a 16 GB RTX 5070 Ti, a Ryzen 5 3600 and 16 GB of RAM. It runs Windows 11 with Docker Desktop and WSL 2. The default VM has 7.71 GiB. One client uses a single slot with 262,144 usable tokens.
 
 [Setup](README.md) · [Results](#benchmark-results) · [Magnitude revisions](#magnitude) · [Method](#measurement-method) · [Streaming](#streaming-measurement)
 
@@ -10,12 +10,12 @@ The default on `main` and `motore/basalt` is **Basalt 0.10.0 with converted Q2_K
 
 **Both profiles use the same weight pack.** On December 22, 2026 we compared INT8 (`e5f1da9`) with NVFP4 (`50b948d`). Only the `--kv` inference setting changed. Each format has its own volume. Both use locally converted Q2_K weights without MTP. The older 21.30 tok/s result used a different weight pack.
 
-Across four warm runs per format, median turn-five decode speed rose from **51.5 to 80.3 tok/s** (+55.9%). Median time for all five turns fell from **20.95 s to 13.19 s** (−37.0%). NVFP4 reached 73.8–84.1 tok/s and INT8 reached 48.1–53.8 tok/s. After a restore, NVFP4 gained 32.8% in decode speed and cut elapsed time by 26.0%. Quality results were mixed. `main` and `motore/basalt` use the Compose settings from `50b948d`. For INT8, see `079e06c` in the history of `main`.
+Across four warm runs per format, median turn-five decode speed rose from **51.5 to 80.3 tok/s** (+55.9%). Median time for all five turns fell from **20.95 s to 13.19 s** (−37.0%). NVFP4 reached 73.8–84.1 tok/s and INT8 reached 48.1–53.8 tok/s. After a restore, NVFP4 gained 32.8% in decode speed and cut elapsed time by 26.0%. Quality results were mixed. `main` and `engine/basalt` use the Compose settings from `50b948d`. For INT8, see `079e06c` in the history of `main`.
 
 #### How to read the results
 
 - We used the same PC, default WSL allocation, Basalt 0.10.0, one client and one 262,144-token slot. Both runs used alias `qwen4`, `--max-context 262152`, `--kv-pool full`, `--spec 0`, identical profiles, tool schemas and budgets. We checked the pack and three GGUF hashes and left the OS caches intact.
-- We alternated NVFP4 and INT8 over two series. Each series started with a recreated container that was ready to serve, followed by two warm runs. Each run used the five synthetic turns from `motore/basalt` with high reasoning effort and temperature zero. After the simulated tool call, prior responses become part of the history and can change the number of new tokens in later turns.
+- We alternated NVFP4 and INT8 over two series. Each series started with a recreated container that was ready to serve, followed by two warm runs. Each run used the five synthetic turns from `engine/basalt` with high reasoning effort and temperature zero. After the simulated tool call, prior responses become part of the history and can change the number of new tokens in later turns.
 - **Every fifth turn had 262,000 input tokens and 144 output tokens**. Turn-five decode speed comes from the engine and includes reasoning. Five-turn throughput is total generated tokens divided by total HTTP time. It includes server wait time and excludes startup, saving, preliminary token counts and gaps between requests.
 - Duration, time to first token (TTFT) and turn-five decode speed are medians. Throughput and the share of turn-five expert accesses served from VRAM are aggregate values. Each format had just two restored runs and four warm runs. Real projects may behave differently.
 
@@ -114,7 +114,7 @@ See `git show 50011e7:EXPERIMENTS.md` in a full clone for the complete history, 
 
 #### Context capacity with default WSL settings
 
-**128k succeeded, 262k failed.** On December 21, 2026, `motore/magnitude` ran Magnitude 0.3.47 with Qwen4 Q2_K, a 262,144-token window, 3 GiB of host RAM and 14 GiB of VRAM allocated to the engine. Docker limited the service to 6.5 GiB of RAM, up to 1 GiB of swap and 8 CPUs. WSL had 7.71 GiB. The GPU was a 16 GB RTX 5070 Ti. Each row is a single run in sequence on the warm model. The engine processed the entire input without cache reuse.
+**128k succeeded, 262k failed.** On December 21, 2026, `engine/magnitude` ran Magnitude 0.3.47 with Qwen4 Q2_K, a 262,144-token window, 3 GiB of host RAM and 14 GiB of VRAM allocated to the engine. Docker limited the service to 6.5 GiB of RAM, up to 1 GiB of swap and 8 CPUs. WSL had 7.71 GiB. The GPU was a 16 GB RTX 5070 Ti. Each row is a single run in sequence on the warm model. The engine processed the entire input without cache reuse.
 
 | Actual input | Output | Prefill (tok/s) | Decode (tok/s) | TTFT | First visible text | Total | Codes |
 |---:|---:|---:|---:|---:|---:|---:|---:|
