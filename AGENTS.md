@@ -1,5 +1,7 @@
 # Istruzioni per gli agenti
 
+Su `prova/basalt-q2k-kv-nvfp4-262k` prova solo `--kv nvfp4` con il pack Q2_K convertito e lo slot da 262.144 token utili. Usa la stessa console locale e i medesimi profili di `main`. Il volume degli stati è dedicato a questo formato. Non montare il volume INT8. Dopo la prova ripristina il servizio di `main`.
+
 ## Documentazione e pubblicazione
 
 - Mantieni solo `README.md` per installazione e uso del branch, `AGENTS.md` per le istruzioni agli agenti ed [EXPERIMENTS.md](EXPERIMENTS.md) per revisioni, parametri, comandi di misura, esiti e limiti. Aggiorna i collegamenti alle sezioni e mantieni il confronto comune ai cinque branch.
@@ -25,7 +27,7 @@
 ## Persistenza a 262k
 
 - `motore/basalt` parte da `0b98ff2`. Per il confronto con llama.cpp usa la sequenza di cinque turni in [Cache persistente](EXPERIMENTS.md#cache-persistente-e-coding) con i budget ridotti per ciascun turno, ragionamento high e temperatura zero. I profili JSON ordinari non cambiano. Le misure brevi sono storiche.
-- Lo stato risiede sul volume esterno `qwen4-basalt-kv-q2k-a4cfc94f` nella directory `/state/conversations`, UID 1000 e modo 0700. Per una nuova preparazione usa un altro volume vuoto. Mai sovrascrivere o importare dati da altri test.
+- Lo stato risiede sul volume esterno `qwen4-basalt-kv-q2k-nvfp4-a4cfc94f` nella directory `/state/conversations`, UID 1000 e modo 0700. Per una nuova preparazione usa un altro volume vuoto. Mai sovrascrivere o importare dati da altri test.
 - Consenti nuove scritture solo nella preparazione sintetica con `BASALT_KV_WRITE_FROM=260760`, un solo client e un solo token di uscita raw. Non usare zero come limite. Prima delle chat togli la variabile e ricrea il container. Conferma la soglia 262153 superiore al contesto e il contatore di scritture invariato. La directory resta scrivibile e i token possono rivelare il testo.
 - Attendi `loaded=true`. Conferma il cambio di container. Prima della prima chat evita altre generazioni. Confronta le metriche Prometheus per letture da disco, token recuperati e tempi con i contatori della richiesta. Il tempo interno di ripristino è già incluso nel primo turno. Annota distintamente tempi di preparazione, salvataggio, ripresa, uso di memoria e controlli funzionali. Dopo la prova verifica che servizio e branch corrispondano.
 - Documenta la prova in [Prove Q2_K](EXPERIMENTS.md#prove-con-i-gguf-q2_k) separatamente dai due motori che leggono i GGUF originali. Mantieni sincronizzati [Cache persistente](EXPERIMENTS.md#cache-persistente-e-coding) e [Risultati a confronto](EXPERIMENTS.md#risultati-a-confronto) per il confronto. Tieni separate le varianti sperimentali finché non vengono scelte per `main`.

@@ -1,4 +1,6 @@
-# Qwen4 con Basalt Q2_K a 262k
+# Qwen4 con Basalt Q2_K e cache KV NVFP4 a 262k
+
+**Branch sperimentale `prova/basalt-q2k-kv-nvfp4-262k`.** Il profilo usa lo stesso pack Q2_K convertito di `main` e una cache KV in `nvfp4`. Le altre impostazioni di inferenza restano invariate. Il volume dedicato è `qwen4-basalt-kv-q2k-nvfp4-a4cfc94f`. Non usare il volume INT8 e non importare vecchi stati. Per ripetere i cinque turni segui [il protocollo di confronto](EXPERIMENTS.md#salty-e-la-cache-kv-a-262k) e la [preparazione del prefisso](EXPERIMENTS.md#preparare-il-prefisso-su-basalt). Se lo stato esiste, salta la preparazione e passa al [ripristino](EXPERIMENTS.md#ripristinare-su-basalt).
 
 [Prima installazione](#prima-installazione) · [Avvio](#avvio-con-il-pc-già-preparato) · [Chat web](#chat-dal-browser) · [Esperimenti](EXPERIMENTS.md) · [Istruzioni per gli agenti](AGENTS.md)
 
@@ -38,7 +40,7 @@ docker compose ps
 
 Per l'uso quotidiano lascia `BASALT_KV_WRITE_FROM` e `BASALT_Q2K_KV_VOLUME` non impostate. Il servizio può recuperare lo stato sintetico esistente. La soglia ordinaria impedisce il salvataggio automatico delle nuove chat su disco.
 
-## Risultati sul PC di riferimento
+## Risultati di riferimento con KV INT8
 
 Con RTX 5070 Ti da 16 GB e 16 GB di RAM i cinque turni di coding hanno richiesto 26,850 s con ripristino e 19,085 s a caldo. Per i limiti delle prove sintetiche, l'uso dello swap e le trasformazioni dei pesi leggi [la scelta del profilo](EXPERIMENTS.md#scelta-attuale-per-il-coding-a-262k) e il [confronto Q2_K](EXPERIMENTS.md#confronto-operativo-a-262k).
 
@@ -186,7 +188,7 @@ Al primo avvio crea un volume separato. Se è già presente, il blocco seguente 
 
 ```powershell
 $image = docker compose config --images
-$state = 'qwen4-basalt-kv-q2k-a4cfc94f'
+$state = 'qwen4-basalt-kv-q2k-nvfp4-a4cfc94f'
 if ($env:BASALT_Q2K_KV_VOLUME) { $state = $env:BASALT_Q2K_KV_VOLUME }
 $existing = docker volume ls -q
 if ($LASTEXITCODE) {throw 'Impossibile controllare i volumi'}
