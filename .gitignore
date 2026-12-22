@@ -1,4 +1,4 @@
-# Chiavi, file di ambiente e copie locali
+# Keys, environment files and local copies
 .env
 .env.*
 *.env
@@ -16,7 +16,7 @@ credentials.json
 id_rsa
 id_ed25519
 
-# Pesi, stati di conversazione e dati di esecuzione
+# Weights, conversation state and runtime data
 /models/
 *.gguf
 *.basalt
@@ -33,7 +33,7 @@ id_ed25519
 /conversations/
 *.trace
 
-# File locali di Windows e degli editor
+# OS and editor files
 Thumbs.db
 Desktop.ini
 .DS_Store

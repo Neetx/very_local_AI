@@ -1,22 +1,22 @@
-# Istruzioni per gli agenti
+# Agent instructions
 
-Il profilo di `main` e `motore/basalt` è Basalt Q2_K convertito con **KV NVFP4**. Il servizio usa Docker Desktop con WSL 2, GPU NVIDIA, uno slot e 262.144 token utili. Su Windows di riferimento ci sono 16 GB di RAM e una RTX 5070 Ti da 16 GB. Non modificare la memoria di WSL o il sistema host senza autorizzazione.
+The default profile on `main` and `motore/basalt` uses Basalt with converted Q2_K weights and an **NVFP4 KV cache**. The Windows reference machine has 16 GB of RAM, a 16 GB RTX 5070 Ti and Docker Desktop with WSL 2. Serve one request at a time with 262,144 usable tokens. Obtain permission before changing WSL memory settings or the host system.
 
-## Branch e documenti
+## Branches and documentation
 
-- Prima di ogni variante usa `git status --short --branch` e `git switch -c prova/<motore>-<variante>-262k` dalla revisione corretta. Un cambio di branch non aggiorna Docker. Mantieni un solo servizio `llm` e comandi PowerShell e Docker riproducibili, senza wrapper, proxy o servizi aggiuntivi.
-- Mantieni solo [README.md](README.md) per installazione e uso, AGENTS.md per le regole e [EXPERIMENTS.md](EXPERIMENTS.md) per comandi, confronti, revisioni e limiti. Allinea il confronto comune tra i cinque branch e documenta i dettagli nel branch del motore.
-- Conserva i commit delle prove nella cronologia del motore. Prima di chiudere un branch con autorizzazione verifica il backup e la raggiungibilità dei commit. Cambia il profilo predefinito solo su richiesta esplicita. A fine esperimento ripristina `main` e il servizio di riferimento, salvo indicazioni diverse.
+- Before each variant, run `git status --short --branch` and `git switch -c prova/<engine>-<variant>-262k` from the correct revision. Switching branches leaves Docker unchanged. Keep a single `llm` service and reproducible Docker, Bash and PowerShell commands. Avoid wrappers, proxies and additional services.
+- Keep only [README.md](README.md) for setup and usage, AGENTS.md for these rules and [EXPERIMENTS.md](EXPERIMENTS.md) for commands, comparisons, revisions and limitations. Keep the shared comparison in sync across all five branches and place engine-specific details on the relevant branch.
+- Preserve trial commits in the engine’s history. Before closing a branch, obtain permission, verify the backup and confirm the commits remain reachable. Change the default profile only on explicit request. After each experiment, restore `main` and its reference service unless instructed otherwise.
 
-## Profilo llama.cpp
+## llama.cpp profile
 
-- Mantieni l’immagine ufficiale GHCR CUDA b13559 con digest verificato e `--fit on --fit-target 1024`.
-- Usa i GGUF originali nel volume `qwen4-models`, KV `q8_0`, due checkpoint e slot 0. In `qwen4-llamacpp-kv-b13559` conserva solo il prefisso sintetico approvato. Directory 0700, file 0600. Verifica autorizzazione, `n_saved` e `n_restored` per 260.768 token. Il ripristino esplicito è esterno alla chat e va incluso nel tempo complessivo.
+- Pin the official llama.cpp b13559 CUDA image from GHCR to its verified digest. Keep `--fit on --fit-target 1024`.
+- Use the original GGUF files in `qwen4-models`, `q8_0` KV cache, two checkpoints and slot 0. Only store the approved synthetic prefix in `qwen4-llamacpp-kv-b13559`. Require directory mode `0700` and file mode `0600`. Check authorization and confirm that `n_saved` and `n_restored` both equal 260,768. Include explicit restore time in total latency, even though it runs separately from the chat request.
 
-## Sicurezza e collaudo
+## Security and verification
 
-- Solo loopback, Docker secret, UID non privilegiato, root e pesi in sola lettura. Evita strumenti attivi, shell, MCP e download automatici del server. Non eseguire azioni o codice generati. Non stampare o versionare segreti, log, conversazioni, ragionamento, stati o pesi. Non eliminare né sovrascrivere modelli o volumi. Prima di pubblicare controlla staging, cronologia ed esclusioni. Se emerge un segreto interrompi la pubblicazione e segnala posizione e necessità di rotazione.
-- Prima del caricamento verifica provenienza, revisioni, calibrazione, metadati LFS e [SHA256SUMS](SHA256SUMS) nel volume. Fermati alla prima differenza. Chiedi prima di adottare altri pesi, fork o motori.
-- Controlla `docker compose config --quiet`, `docker compose config --images`, `docker compose ps`, GPU, versione e argomenti reali. Verifica salute, elenco modelli autenticato, ID, contesto e POST anonima rifiutata. Prima del test di ripristino non inviare generazioni.
-- Mantieni [chat.json](chat.json) low 2.048/8.192 e [coding-agent.json](coding-agent.json) high 8.192/32.768. I budget sono inclusi nell’uscita. Nei test usa i limiti specifici della prova, simula solo `read_file` sul percorso previsto. Riporta token nuovi e riusati, lettura, decode, primo frammento, primo testo o tool, totale e controlli funzionali. Separa avvio, salvataggio e ripristino. Non sostituire una prova lunga fallita con una breve.
-- Sorveglia RAM, GPU, swap, letture e `memory.events`. In caso di stallo arresta solo `llm`. Chiudi con `git diff --check` e `git status --short --branch`. Verifica che il servizio finale corrisponda al branch e alla finestra richiesti.
+- Bind ports to loopback only. Use a Docker secret, an unprivileged UID, a read-only root filesystem and read-only weights. Disable live tools, shell access, MCP and automatic server downloads. Never execute generated actions or code. Never print or commit secrets, logs, conversations, reasoning, saved state or weights. Never delete or overwrite models or volumes. Before publishing, check staged files, history and ignore rules. If a secret appears, halt publication, report its location and flag it for rotation.
+- Before loading the model, verify provenance, revisions, calibration, LFS metadata and [SHA256SUMS](SHA256SUMS) against the files in the volume. Stop at the first discrepancy. Ask before switching weights, forks or engines.
+- Check `docker compose config --quiet`, `docker compose config --images`, `docker compose ps`, GPU access, the running version and its actual arguments. Verify health, authenticated model listing, model ID, context size and rejection of unauthenticated POST requests. Do not generate any tokens before a restore test.
+- Preserve [chat.json](chat.json) with low effort and 2,048/8,192 tokens, and [coding-agent.json](coding-agent.json) with high effort and 8,192/32,768 tokens. Output limits include reasoning. Apply each benchmark’s own limits. Simulate only `read_file` on the expected path. Report new and reused tokens, prefill and decode rates, time to first fragment, time to first text or tool call, total duration and correctness checks. Measure startup, save and restore separately. Keep failed long-context tests in the results even if short tests succeed.
+- Monitor RAM, GPU, swap, reads and `memory.events`. If the service stalls, stop only `llm`. Finish with `git diff --check` and `git status --short --branch`. Verify the final service matches the requested branch and context window.

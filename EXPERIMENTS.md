@@ -1,160 +1,162 @@
-# Esperimenti con Qwen4
+# Qwen4 experiments
 
-Il profilo predefinito su `main` e `motore/basalt` usa **Basalt 0.10.0, pesi Q2_K convertiti e cache KV NVFP4**. Il PC di riferimento ha una RTX 5070 Ti da 16 GB, Ryzen 5 3600, 16 GB di RAM e Windows 11 con Docker Desktop e WSL 2. La VM standard dispone di 7,71 GiB. Un solo client, uno slot e 262.144 token utili complessivi.
+The default on `main` and `motore/basalt` is **Basalt 0.10.0 with converted Q2_K weights and an NVFP4 KV cache**. The test PC has a 16 GB RTX 5070 Ti, a Ryzen 5 3600 and 16 GB of RAM. It runs Windows 11 with Docker Desktop and WSL 2. The default VM has 7.71 GiB. One client uses a single slot with 262,144 usable tokens.
 
-[Installazione](README.md) · [Risultati](#risultati-a-confronto) · [Revisioni di llama.cpp](#llamacpp) · [Metodo](#metodo-di-misura) · [Streaming](#misura-in-streaming)
+[Setup](README.md) · [Results](#benchmark-results) · [llama.cpp revisions](#llamacpp) · [Method](#measurement-method) · [Streaming](#streaming-measurement)
 
-## Risultati a confronto
+## Benchmark results
 
-### Confronto diretto fra KV INT8 e NVFP4
+### INT8 vs NVFP4 KV cache
 
-**Il pack è identico nei due profili.** Il 22 dicembre 2026 abbiamo confrontato il profilo INT8 (`e5f1da9`) con la variante NVFP4 (`50b948d`). L'unico parametro di inferenza cambiato è `--kv`. Ogni formato usa il proprio volume. Anche nella colonna NVFP4 i pesi sono i Q2_K convertiti localmente, senza MTP. Il vecchio risultato di 21,30 tok/s riguarda un altro pack.
+**Both profiles use the same weight pack.** On December 22, 2026 we compared INT8 (`e5f1da9`) with NVFP4 (`50b948d`). Only the `--kv` inference setting changed. Each format has its own volume. Both use locally converted Q2_K weights without MTP. The older 21.30 tok/s result used a different weight pack.
 
-**Risultato.** Nei quattro cicli a caldo per formato, la mediana del decode sul quinto turno è salita da 51,5 a 80,3 tok/s (+55,9%). La durata mediana dei cinque turni è scesa da 20,95 s a 13,19 s (−37,0%). NVFP4 ha generato da 73,8 a 84,1 tok/s contro 48,1–53,8 con INT8. Dopo il ripristino il vantaggio di NVFP4 si riduce a +32,8% sul decode e −26,0% sulla durata. I dati sulla qualità restano misti. Il Compose di `50b948d` è ora quello di `main` e `motore/basalt`. Per INT8 usa `079e06c` nella cronologia di `main`.
+Across four warm runs per format, median turn-five decode speed rose from **51.5 to 80.3 tok/s** (+55.9%). Median time for all five turns fell from **20.95 s to 13.19 s** (−37.0%). NVFP4 reached 73.8–84.1 tok/s and INT8 reached 48.1–53.8 tok/s. After a restore, NVFP4 gained 32.8% in decode speed and cut elapsed time by 26.0%. Quality results were mixed. `main` and `motore/basalt` use the Compose settings from `50b948d`. For INT8, see `079e06c` in the history of `main`.
 
-#### Come leggere la prova
+#### How to read the results
 
-- Stesso PC, WSL standard, Basalt 0.10.0, un client e uno slot da 262.144 token utili. Alias `qwen4`, `--max-context 262152`, `--kv-pool full`, `--spec 0`, identici profili, schema degli strumenti e budget. Hash del pack e dei tre GGUF verificati. Non abbiamo svuotato le cache di sistema.
-- Abbiamo alternato NVFP4 e INT8 in due serie. In ciascuna serie il primo ciclo parte da un container ricreato e pronto, poi ne seguono due a caldo. Ogni ciclo usa i [cinque turni sintetici](#turni-di-coding) con ragionamento high e temperatura zero. Dopo il tool simulato, le risposte entrano nella cronologia e possono cambiare il numero di token da leggere nei turni seguenti.
-- Il quinto turno ha **262.000 token di ingresso e 144 di uscita in tutti i cicli**. I tok/s del quinto turno sono il decode riportato dal motore, incluso il ragionamento. Il rendimento dei cinque turni è la somma dei token prodotti divisa per la somma delle durate HTTP. Include le attese del servizio, esclude avvio, salvataggio, conteggio preliminare e intervalli fra richieste.
-- La tabella mostra le mediane di durata, primo token (TTFT) e decode del quinto turno. Il rendimento e la quota di accessi agli esperti serviti dalla VRAM sul quinto turno sono aggregati. Solo due cicli per formato con ripristino e quattro a caldo. Nessuna garanzia di ripetibilità su un progetto reale.
+- We used the same PC, default WSL allocation, Basalt 0.10.0, one client and one 262,144-token slot. Both runs used alias `qwen4`, `--max-context 262152`, `--kv-pool full`, `--spec 0`, identical profiles, tool schemas and budgets. We checked the pack and three GGUF hashes and left the OS caches intact.
+- We alternated NVFP4 and INT8 over two series. Each series started with a recreated container that was ready to serve, followed by two warm runs. Each run used [five synthetic turns](#coding-turns) with high reasoning effort and temperature zero. After the simulated tool call, prior responses become part of the history and can change the number of new tokens in later turns.
+- **Every fifth turn had 262,000 input tokens and 144 output tokens**. Turn-five decode speed comes from the engine and includes reasoning. Five-turn throughput is total generated tokens divided by total HTTP time. It includes server wait time and excludes startup, saving, preliminary token counts and gaps between requests.
+- Duration, time to first token (TTFT) and turn-five decode speed are medians. Throughput and the share of turn-five expert accesses served from VRAM are aggregate values. Each format had just two restored runs and four warm runs. Real projects may behave differently.
 
-| Stato | KV | Cicli | Cinque turni (s) | TTFT turno 1 (s) | TTFT turno 5 (s) | Decode turno 5 (tok/s) | Rendimento (tok/s) | Esperti in VRAM al turno 5 |
+| State | KV | Runs | Five turns (s) | TTFT 1 (s) | TTFT 5 (s) | Decode 5 (tok/s) | Throughput (tok/s) | Turn 5 expert hits in VRAM |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Ripresa | INT8 | 2 | 31,7515 | 3,2145 | 2,4825 | 46,65 | 22,83 | 98,34% |
-| Ripresa | NVFP4 | 2 | 23,5090 | 1,7955 | 1,9495 | 61,95 | 35,09 | 99,41% |
-| Caldo | INT8 | 4 | 20,9485 | 0,5630 | 2,5720 | 51,50 | 35,93 | 98,33% |
-| Caldo | NVFP4 | 4 | 13,1935 | 0,3430 | 0,8995 | 80,30 | 60,81 | 99,42% |
+| Restored | INT8 | 2 | 31.7515 | 3.2145 | 2.4825 | 46.65 | 22.83 | 98.34% |
+| Restored | NVFP4 | 2 | 23.5090 | 1.7955 | 1.9495 | 61.95 | 35.09 | 99.41% |
+| Warm | INT8 | 4 | 20.9485 | 0.5630 | 2.5720 | 51.50 | 35.93 | 98.33% |
+| Warm | NVFP4 | 4 | 13.1935 | 0.3430 | 0.8995 | 80.30 | 60.81 | 99.42% |
 
-#### Registro senza riuso e profili ordinari
+#### Fresh log and standard profiles
 
-Una misura per formato, dopo la seconda serie sullo stesso processo. Il registro è interamente nuovo, con server e cache del sistema già caldi. I test brevi mantengono lo slot da 262.144 token. I profili ordinari usano il proprio campionamento. I tempi indicati sono in secondi.
+We measured each workload once per format in the same process after the second series. The log was entirely new, while the server and OS caches were warm. Short tests kept the 262,144-token slot and used each profile’s own sampling settings. Times are in seconds.
 
-| Carico | KV | Input | Riuso | Output | Lettura tok/s | Gen. tok/s | TTFT | Testo o tool | Totale |
+| Workload | KV | Input | Reused | Output | Prefill tok/s | Decode tok/s | TTFT | Text or tool | Total |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Registro integrale | INT8 | 262000 | 0 | 144 | 3187,7 | 37,7 | 82,275 | 83,944 | 86,236 |
-| Chat | INT8 | 87 | 0 | 166 | 40,9 | 49,9 | 2,172 | 4,216 | 5,500 |
-| File | INT8 | 262 | 0 | 50 | 180,7 | 25,5 | 1,468 | 2,485 | 3,436 |
-| Correzione | INT8 | 352 | 311 | 566 | 24,0 | 44,7 | 1,746 | 9,007 | 14,408 |
-| Registro integrale | NVFP4 | 262000 | 0 | 144 | 3968,1 | 60,7 | 66,067 | 66,771 | 68,656 |
-| Chat | NVFP4 | 87 | 0 | 214 | 69,5 | 68,2 | 1,295 | 3,417 | 4,433 |
-| File | NVFP4 | 262 | 0 | 47 | 289,6 | 40,9 | 0,920 | 1,500 | 2,070 |
-| Correzione | NVFP4 | 349 | 308 | 263 | 41,0 | 55,8 | 1,015 | 2,100 | 5,725 |
+| Full log | INT8 | 262000 | 0 | 144 | 3187.7 | 37.7 | 82.275 | 83.944 | 86.236 |
+| Chat | INT8 | 87 | 0 | 166 | 40.9 | 49.9 | 2.172 | 4.216 | 5.500 |
+| File | INT8 | 262 | 0 | 50 | 180.7 | 25.5 | 1.468 | 2.485 | 3.436 |
+| Fix | INT8 | 352 | 311 | 566 | 24.0 | 44.7 | 1.746 | 9.007 | 14.408 |
+| Full log | NVFP4 | 262000 | 0 | 144 | 3968.1 | 60.7 | 66.067 | 66.771 | 68.656 |
+| Chat | NVFP4 | 87 | 0 | 214 | 69.5 | 68.2 | 1.295 | 3.417 | 4.433 |
+| File | NVFP4 | 262 | 0 | 47 | 289.6 | 40.9 | 0.920 | 1.500 | 2.070 |
+| Fix | NVFP4 | 349 | 308 | 263 | 41.0 | 55.8 | 1.015 | 2.100 | 5.725 |
 
-Su entrambi i formati la prima riga del registro integrale conteneva i tre codici corretti e la chat breve ha restituito l'orario atteso. In entrambi i test brevi di coding la richiesta di file era corretta, ma i controlli testuali sulla funzione e sul numero di assert non hanno confermato una correzione completa. Le risposte hanno lunghezze diverse.
+Both formats returned all three codes on the first line for the full log and the expected time for the short chat. Both short coding runs requested the correct file. Text checks on the function and assertion count did not confirm a complete fix. Response lengths differed.
 
-**Controllo alla promozione, escluso dalle mediane.** NVFP4 ha recuperato 260.768 token in 0,711 s. I cinque turni sono durati 23,158 s. Ultimo turno da 262.000 + 144 token a 56,9 tok/s. Percorso, tre codici e prima riga del riepilogo corretti. Il controllo testuale non conferma la gestione dello zero né la sintassi del generatore. Nessun codice eseguito.
+**Final check before promotion, excluded from the medians.** NVFP4 restored 260,768 tokens in 0.711 s. The five turns took 23.158 s. The final turn processed 262,000 input tokens and generated 144 at 56.9 tok/s. The path, three codes and first line of the summary were correct. The text check could not confirm zero handling or generator syntax. No generated code was executed.
 
-### Confronto operativo a 262k
+### Five-turn comparison at 262k
 
-| Misura | llama.cpp Q2_K | Tandem Q2_K statico | Basalt Q2_K con KV INT8 |
+| Metric | llama.cpp Q2_K | Tandem static Q2_K | Basalt Q2_K with INT8 KV |
 |---|---:|---:|---:|
-| Preparazione e salvataggio del prefisso | 1.158,509 s | 996,420 s | circa 114,920 s |
-| Primo token dal servizio pronto dopo riavvio | 5,503 s | 5,757 s | 2,563 s |
-| Primo frammento di chiamata allo strumento | 6,823 s | 11,243 s | 5,845 s |
-| Cinque turni dopo riavvio, ripristino incluso | 26,763 s | 58,223 s | 26,850 s |
-| Token generati nei cinque turni | 566 | 824 | 783 |
-| Cinque turni con prefisso attivo | 22,958 s | 55,007 s | 19,085 s |
-| Ticket modificato con ripristino | 28,102 s | 43,965 s | 29,201 s |
-| Ultimo turno originale, 262.000 + 144 | 7,037 s | 12,404 s | 5,230 s |
-| Generazione ultimo turno originale | 41,59 tok/s | 25,15 tok/s | 49,90 tok/s |
+| Prepare and save prefix | 1,158.509 s | 996.420 s | about 114.920 s |
+| First token once the restarted service is ready | 5.503 s | 5.757 s | 2.563 s |
+| First tool call fragment | 6.823 s | 11.243 s | 5.845 s |
+| Five turns after restart, including restore | 26.763 s | 58.223 s | 26.850 s |
+| Tokens generated over five turns | 566 | 824 | 783 |
+| Five turns with an active prefix | 22.958 s | 55.007 s | 19.085 s |
+| Modified ticket after restore | 28.102 s | 43.965 s | 29.201 s |
+| Original final turn, 262,000 + 144 | 7.037 s | 12.404 s | 5.230 s |
+| Original final turn decode speed | 41.59 tok/s | 25.15 tok/s | 49.90 tok/s |
 
-Serie storica del 21–22 dicembre 2026 con ticket originale, salvo dove indicato. llama.cpp e Tandem leggono gli stessi GGUF. Basalt ha arrotondato 122 tensori in conversione. Le risposte hanno lunghezze diverse. La tabella seguente confronta i profili storici in singole richieste. **Basalt NVFP4** qui indica il vecchio pack di pesi NVFP4, diverso dal Q2_K attuale. ¹ Magnitude a 262k ha richiesto una VM temporanea da 10 GiB. Con WSL standard il container ha esaurito la memoria.
+Historical runs from December 21–22, 2026 used the original ticket unless specified. llama.cpp and Tandem read identical GGUF files. Basalt rounded 122 tensors during conversion. Response lengths varied. The next table compares historical profiles one request at a time. **Basalt NVFP4 weights** refers to the older weight pack. The current pack uses Q2_K weights. ¹ Magnitude required a temporary 10 GiB VM at 262k. With the default WSL allocation the container ran out of memory.
 
-### Misure per singola richiesta
+### Individual requests
 
-Il tempo al primo token include il ragionamento. Nella riga File la colonna Testo o chiamata identifica il primo evento di chiamata allo strumento. Tutti i tempi della tabella sono in secondi. I tempi storici disponibili al centesimo sono riportati con lo zero finale.
+TTFT includes reasoning. For File rows, “Text or tool” marks the first tool call event. All times are in seconds. Historical times measured to hundredths of a second have a trailing zero.
 
-| Motore | Prova | Input (in cache) | Output | Lettura tok/s | Generazione tok/s | Primo token | Testo o chiamata | Totale |
+| Engine | Test | Input (cached) | Output | Prefill tok/s | Decode tok/s | TTFT | Text or tool | Total |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Basalt (pesi NVFP4) | Chat | 87 (0) | 176 | 39,10 | 22,10 | 2,545 | 6,496 | 10,229 |
-| Basalt (pesi NVFP4) | File | 262 (0) | 39 | 71,80 | 9,50 | 4,139 | 6,294 | 7,806 |
-| Basalt (pesi NVFP4) | Correzione | 341 (300) | 229 | 11,40 | 16,90 | 3,893 | 9,801 | 17,173 |
-| Basalt (pesi NVFP4) | 16k | 16.316 (0) | 144 | 1.204,40 | 15,00 | 14,064 | 17,903 | 22,140 |
-| Basalt (pesi NVFP4) | 128k | 131.072 (0) | 144 | 1.864,80 | 21,30 | 71,846 | 73,538 | 78,344 |
-| Basalt (pesi NVFP4) | 262k | 262.000 (0) | 144 | 1.957,00 | 20,90 | 134,372 | 136,075 | 140,998 |
-| Magnitude Q2_K | Chat | 87 (0) | 233 | 20,89 | 33,73 | 4,364 | 9,356 | 11,295 |
-| Magnitude Q2_K | File | 262 (0) | 42 | 97,05 | 22,78 | 3,931 | 4,929 | 5,734 |
-| Magnitude Q2_K | Correzione | 344 (304) | 515 | 56,75 | 33,96 | 0,820 | 10,761 | 16,021 |
-| Magnitude Q2_K | 16k | 16.316 (0) | 144 | 3.063,00 | 28,82 | 5,400 | 8,050 | 10,340 |
-| Magnitude Q2_K | 128k | 131.072 (0) | 144 | 2.261,90 | 10,30 | 58,880 | 64,320 | 72,610 |
-| Magnitude Q2_K | 262k¹ | 262.000 (0) | 144 | 1.541,40 | 9,49 | 170,620 | 178,770 | 185,700 |
-| Tandem Q4 + MTP | Chat | 87 (0) | 149 | 15,86 | 26,17 | 5,555 | 9,108 | 11,203 |
-| Tandem Q4 + MTP | File | 262 (0) | 42 | 67,66 | 18,68 | 3,951 | 5,030 | 6,145 |
-| Tandem Q4 + MTP | Correzione | 344 (304) | 420 | 33,42 | 30,60 | 1,212 | 9,510 | 14,904 |
-| Tandem Q4 + MTP | 16k | 16.316 (0) | 144 | 980,27 | 21,64 | 16,673 | 19,308 | 23,270 |
-| Tandem Q4 + MTP | 128k | 131.072 (0) | 144 | 1.149,62 | 18,94 | 114,069 | 117,454 | 121,618 |
-| Tandem Q4 + MTP | 262k | 262.000 (0) | 144 | 1.011,30 | 17,40 | 259,248 | 263,516 | 267,464 |
-| llama.cpp Q2_K | Chat | 87 (0) | 203 | 15,54 | 42,77 | 5,626 | 8,439 | 10,337 |
-| llama.cpp Q2_K | File | 262 (0) | 39 | 154,78 | 42,79 | 1,708 | 2,149 | 2,596 |
-| llama.cpp Q2_K | Correzione | 341 (300) | 287 | 88,82 | 45,54 | 0,466 | 3,003 | 6,747 |
-| llama.cpp Q2_K | 16k | 16.316 (0) | 144 | 245,92 | 45,39 | 66,374 | 67,482 | 69,524 |
-| llama.cpp Q2_K | 128k | 131.072 (0) | 144 | 253,89 | 43,48 | 516,314 | 517,323 | 519,604 |
-| llama.cpp Q2_K | 262k | 262.000 (0) | 144 | 252,65 | 41,32 | 1.037,127 | 1.038,366 | 1.040,578 |
-| Tandem Q2_K statico | Chat | 87 (0) | 188 | 16,99 | 31,83 | 5,144 | 8,567 | 11,008 |
-| Tandem Q2_K statico | File | 262 (0) | 39 | 118,15 | 40,16 | 2,343 | 2,804 | 3,302 |
-| Tandem Q2_K statico | Correzione | 341 (300) | 171 | 72,52 | 42,84 | 0,586 | 1,993 | 4,554 |
-| Tandem Q2_K statico | 16k | 16.316 (0) | 144 | 273,25 | 43,24 | 59,739 | 60,864 | 63,046 |
-| Tandem Q2_K statico | 128k | 131.072 (0) | 144 | 253,29 | 36,25 | 517,529 | 518,714 | 521,474 |
-| Tandem Q2_K statico | 262k | 262.000 (0) | 144 | 250,14 | 27,26 | 1.047,541 | 1.049,230 | 1.052,778 |
+| Basalt (NVFP4 weights) | Chat | 87 (0) | 176 | 39.10 | 22.10 | 2.545 | 6.496 | 10.229 |
+| Basalt (NVFP4 weights) | File | 262 (0) | 39 | 71.80 | 9.50 | 4.139 | 6.294 | 7.806 |
+| Basalt (NVFP4 weights) | Fix | 341 (300) | 229 | 11.40 | 16.90 | 3.893 | 9.801 | 17.173 |
+| Basalt (NVFP4 weights) | 16k | 16,316 (0) | 144 | 1,204.40 | 15.00 | 14.064 | 17.903 | 22.140 |
+| Basalt (NVFP4 weights) | 128k | 131,072 (0) | 144 | 1,864.80 | 21.30 | 71.846 | 73.538 | 78.344 |
+| Basalt (NVFP4 weights) | 262k | 262,000 (0) | 144 | 1,957.00 | 20.90 | 134.372 | 136.075 | 140.998 |
+| Magnitude Q2_K | Chat | 87 (0) | 233 | 20.89 | 33.73 | 4.364 | 9.356 | 11.295 |
+| Magnitude Q2_K | File | 262 (0) | 42 | 97.05 | 22.78 | 3.931 | 4.929 | 5.734 |
+| Magnitude Q2_K | Fix | 344 (304) | 515 | 56.75 | 33.96 | 0.820 | 10.761 | 16.021 |
+| Magnitude Q2_K | 16k | 16,316 (0) | 144 | 3,063.00 | 28.82 | 5.400 | 8.050 | 10.340 |
+| Magnitude Q2_K | 128k | 131,072 (0) | 144 | 2,261.90 | 10.30 | 58.880 | 64.320 | 72.610 |
+| Magnitude Q2_K | 262k¹ | 262,000 (0) | 144 | 1,541.40 | 9.49 | 170.620 | 178.770 | 185.700 |
+| Tandem Q4 + MTP | Chat | 87 (0) | 149 | 15.86 | 26.17 | 5.555 | 9.108 | 11.203 |
+| Tandem Q4 + MTP | File | 262 (0) | 42 | 67.66 | 18.68 | 3.951 | 5.030 | 6.145 |
+| Tandem Q4 + MTP | Fix | 344 (304) | 420 | 33.42 | 30.60 | 1.212 | 9.510 | 14.904 |
+| Tandem Q4 + MTP | 16k | 16,316 (0) | 144 | 980.27 | 21.64 | 16.673 | 19.308 | 23.270 |
+| Tandem Q4 + MTP | 128k | 131,072 (0) | 144 | 1,149.62 | 18.94 | 114.069 | 117.454 | 121.618 |
+| Tandem Q4 + MTP | 262k | 262,000 (0) | 144 | 1,011.30 | 17.40 | 259.248 | 263.516 | 267.464 |
+| llama.cpp Q2_K | Chat | 87 (0) | 203 | 15.54 | 42.77 | 5.626 | 8.439 | 10.337 |
+| llama.cpp Q2_K | File | 262 (0) | 39 | 154.78 | 42.79 | 1.708 | 2.149 | 2.596 |
+| llama.cpp Q2_K | Fix | 341 (300) | 287 | 88.82 | 45.54 | 0.466 | 3.003 | 6.747 |
+| llama.cpp Q2_K | 16k | 16,316 (0) | 144 | 245.92 | 45.39 | 66.374 | 67.482 | 69.524 |
+| llama.cpp Q2_K | 128k | 131,072 (0) | 144 | 253.89 | 43.48 | 516.314 | 517.323 | 519.604 |
+| llama.cpp Q2_K | 262k | 262,000 (0) | 144 | 252.65 | 41.32 | 1,037.127 | 1,038.366 | 1,040.578 |
+| Tandem static Q2_K | Chat | 87 (0) | 188 | 16.99 | 31.83 | 5.144 | 8.567 | 11.008 |
+| Tandem static Q2_K | File | 262 (0) | 39 | 118.15 | 40.16 | 2.343 | 2.804 | 3.302 |
+| Tandem static Q2_K | Fix | 341 (300) | 171 | 72.52 | 42.84 | 0.586 | 1.993 | 4.554 |
+| Tandem static Q2_K | 16k | 16,316 (0) | 144 | 273.25 | 43.24 | 59.739 | 60.864 | 63.046 |
+| Tandem static Q2_K | 128k | 131,072 (0) | 144 | 253.29 | 36.25 | 517.529 | 518.714 | 521.474 |
+| Tandem static Q2_K | 262k | 262,000 (0) | 144 | 250.14 | 27.26 | 1,047.541 | 1,049.230 | 1,052.778 |
 
-## Revisioni della prova
+## Experiment history
 
-Per la cronologia completa, inclusi tentativi falliti e tabelle degli altri motori, usa `git show f1c5f66:EXPERIMENTS.md` in un clone con cronologia completa. Per consultare una configurazione precedente usa `git show <commit>:compose.yaml` e `git show <commit>:README.md`. Non serve cambiare il servizio.
+Use `git show f1c5f66:EXPERIMENTS.md` in a full clone for the complete history, including failed attempts and tables from other engines. Inspect any previous configuration with `git show <commit>:compose.yaml` and `git show <commit>:README.md` without changing the running service.
 
 ### llama.cpp
 
-| Revisione | Che cosa è stato provato | Esito |
+| Revision | Test | Result |
 |---|---|---|
-| `e9962c0`, `a636019` | Servizio iniziale e verifica delle API | Q2_K, 31,4 tok/s nella prima prova e 43,3 tok/s nella chat con prefisso riusato |
-| `f46c5bb`, `fa7bd62` | Profili di chat e coding, registri a 16k, 128k e 262k | 41,32 tok/s e 1.037,13 s al primo token con 262.000 nuovi token |
-| `4298be1`, `8ab650b` | Persistenza dello slot 0 | 260.768 token recuperati. Cinque turni in 26,763 s dopo riavvio e 22,958 s a caldo |
+| `e9962c0`, `a636019` | Initial service and API checks | Q2_K, 31.4 tok/s in the first test and 43.3 tok/s in chat with prefix reuse |
+| `f46c5bb`, `fa7bd62` | Chat and coding profiles, 16k, 128k and 262k logs | 41.32 tok/s and 1,037.13 s to first token with 262,000 new tokens |
+| `4298be1`, `8ab650b` | Slot 0 persistence | 260,768 tokens restored. Five turns in 26.763 s after a restart and 22.958 s with a warm cache |
 
-#### llama.cpp dopo la ricreazione
+#### llama.cpp after recreating the container
 
-Cinque richieste in **23,738 s** con 566 token prodotti. Dal secondo al quinto turno il server ha letto 782 token nuovi su 1.045.361 in 19,344 s complessivi, inclusa la generazione.
+The five requests took **23.738 s** and generated 566 tokens. On turns 2–5 the server processed 782 new tokens out of 1,045,361 input tokens in 19.344 s, including generation.
 
-| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+| Turn | Input | Reused | New | Output | Prefill tok/s | Decode tok/s | First token (s) | Text or tool (s) | Total (s) | Finish |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| File | 260.800 | 260.768 | 32 | 59 | 13,52 | 30,20 | 2,478 | 3,798 | 4,394 | `tool_calls` |
-| Correzione | 260.899 | 260.858 | 41 | 216 | 53,61 | 38,06 | 0,867 | 2,262 | 6,522 | `stop` |
-| Test | 261.163 | 261.114 | 49 | 94 | 69,75 | 37,39 | 0,877 | 0,877 | 3,318 | `stop` |
-| Codici | 261.299 | 261.256 | 43 | 53 | 42,49 | 38,68 | 1,109 | 1,963 | 2,467 | `stop` |
-| Riepilogo | 262.000 | 261.351 | 649 | 144 | 185,59 | 41,59 | 3,593 | 4,813 | 7,037 | `length` |
+| File | 260,800 | 260,768 | 32 | 59 | 13.52 | 30.20 | 2.478 | 3.798 | 4.394 | `tool_calls` |
+| Fix | 260,899 | 260,858 | 41 | 216 | 53.61 | 38.06 | 0.867 | 2.262 | 6.522 | `stop` |
+| Test | 261,163 | 261,114 | 49 | 94 | 69.75 | 37.39 | 0.877 | 0.877 | 3.318 | `stop` |
+| Codes | 261,299 | 261,256 | 43 | 53 | 42.49 | 38.68 | 1.109 | 1.963 | 2.467 | `stop` |
+| Summary | 262,000 | 261,351 | 649 | 144 | 185.59 | 41.59 | 3.593 | 4.813 | 7.037 | `length` |
 
-#### llama.cpp subito dopo il salvataggio
+#### llama.cpp immediately after saving
 
-Cinque richieste in **22,958 s** con 566 token prodotti. Dal secondo al quinto turno il server ha letto 782 token nuovi su 1.045.361 in 19,222 s complessivi, inclusa la generazione.
+The five requests took **22.958 s** and generated 566 tokens. On turns 2–5 the server processed 782 new tokens out of 1,045,361 input tokens in 19.222 s, including generation.
 
-| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+| Turn | Input | Reused | New | Output | Prefill tok/s | Decode tok/s | First token (s) | Text or tool (s) | Total (s) | Finish |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| File | 260.800 | 260.768 | 32 | 59 | 15,83 | 36,67 | 2,157 | 3,194 | 3,736 | `tool_calls` |
-| Correzione | 260.899 | 260.858 | 41 | 216 | 57,45 | 39,76 | 0,828 | 2,098 | 6,242 | `stop` |
-| Test | 261.163 | 261.114 | 49 | 94 | 67,62 | 41,09 | 0,932 | 0,932 | 3,162 | `stop` |
-| Codici | 261.299 | 261.256 | 43 | 53 | 51,47 | 39,13 | 0,965 | 1,806 | 2,302 | `stop` |
-| Riepilogo | 262.000 | 261.351 | 649 | 144 | 165,46 | 41,02 | 4,022 | 5,194 | 7,516 | `length` |
+| File | 260,800 | 260,768 | 32 | 59 | 15.83 | 36.67 | 2.157 | 3.194 | 3.736 | `tool_calls` |
+| Fix | 260,899 | 260,858 | 41 | 216 | 57.45 | 39.76 | 0.828 | 2.098 | 6.242 | `stop` |
+| Test | 261,163 | 261,114 | 49 | 94 | 67.62 | 41.09 | 0.932 | 0.932 | 3.162 | `stop` |
+| Codes | 261,299 | 261,256 | 43 | 53 | 51.47 | 39.13 | 0.965 | 1.806 | 2.302 | `stop` |
+| Summary | 262,000 | 261,351 | 649 | 144 | 165.46 | 41.02 | 4.022 | 5.194 | 7.516 | `length` |
 
-#### llama.cpp con ultima frase modificata
+#### llama.cpp with a different final sentence
 
-Cinque richieste in **24,195 s** con 706 token prodotti. Dal secondo al quinto turno il server ha letto 641 token nuovi su 1.045.584 in 20,926 s complessivi, inclusa la generazione.
+The five requests took **24.195 s** and generated 706 tokens. On turns 2–5 the server processed 641 new tokens out of 1,045,584 input tokens in 20.926 s, including generation.
 
-| Turno | Input | Riusati | Nuovi | Output | Lettura tok/s | Gen. tok/s | Primo token | Testo o tool | Totale | Fine |
+| Turn | Input | Reused | New | Output | Prefill tok/s | Decode tok/s | First token (s) | Text or tool (s) | Total (s) | Finish |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| File | 260.801 | 260.768 | 33 | 59 | 21,38 | 35,88 | 1,659 | 2,747 | 3,269 | `tool_calls` |
-| Correzione | 260.900 | 260.859 | 41 | 320 | 46,10 | 40,68 | 0,973 | 4,198 | 8,819 | `length` |
-| Test | 261.269 | 261.219 | 50 | 104 | 75,43 | 41,86 | 0,751 | 1,499 | 3,217 | `stop` |
-| Codici | 261.415 | 261.372 | 43 | 79 | 67,08 | 41,47 | 0,735 | 2,151 | 2,622 | `stop` |
-| Riepilogo | 262.000 | 261.493 | 507 | 144 | 188,40 | 41,18 | 2,774 | 3,988 | 6,268 | `length` |
+| File | 260,801 | 260,768 | 33 | 59 | 21.38 | 35.88 | 1.659 | 2.747 | 3.269 | `tool_calls` |
+| Fix | 260,900 | 260,859 | 41 | 320 | 46.10 | 40.68 | 0.973 | 4.198 | 8.819 | `length` |
+| Test | 261,269 | 261,219 | 50 | 104 | 75.43 | 41.86 | 0.751 | 1.499 | 3.217 | `stop` |
+| Codes | 261,415 | 261,372 | 43 | 79 | 67.08 | 41.47 | 0.735 | 2.151 | 2.622 | `stop` |
+| Summary | 262,000 | 261,493 | 507 | 144 | 188.40 | 41.18 | 2.774 | 3.988 | 6.268 | `length` |
 
-## Metodo di misura
+## Measurement method
 
-Segui il [README](README.md) fino alla verifica del servizio, mantenendo la sessione PowerShell con `$api`, `$base` e `$headers`. Per ogni prova verifica che `llm` sia pronto e senza altri client. Il primo frammento di ragionamento può precedere il primo testo visibile. Non eseguire le azioni generate.
+Follow the [README](README.md#api-checks) through the API checks. Keep the PowerShell session with `$api`, `$base` and `$headers` open. Ensure `llm` is ready and no other clients are connected. Reasoning may start before visible text. Never execute generated actions.
 
-Per una nuova prova di persistenza usa il volume del branch. Inizia da [Preparare la sessione](#preparare-la-sessione), poi [salva il prefisso](#preparare-il-prefisso) oppure [ripristina lo slot](#ripristinare-lo-slot). Invia i [cinque turni](#turni-di-coding) prima delle altre prove.
+**Reproducing the recorded runs.** These measurements used Italian inputs. See `git show d2cdb98:EXPERIMENTS.md` for the original commands, `git show d2cdb98:chat.json` and `git show d2cdb98:coding-agent.json` for the matching requests. Use all three from that revision for the original workload. The translated examples below produce different tokens. Measure them separately, recalibrate the padding and create a fresh synthetic prefix before testing reuse.
 
-### Misure brevi
+For a persistence test, use this branch’s volume. [Prepare the session](#prepare-the-session), then [save the prefix](#save-the-prefix) or [restore the slot](#restore-the-slot). Run the [five coding turns](#coding-turns) before any other generation requests.
 
-Usa i due JSON del branch attivo. I campi per budget e limite di uscita variano in base al server. Invia la chat, la richiesta del file simulata e poi la correzione con la cronologia della chiamata. Le prove usano il campionamento del profilo e non fissano un seme. Per ciascun corpo della richiesta esegui il blocco [Misura in streaming](#misura-in-streaming).
+### Short tests
+
+Use the two JSON files from the active branch. The reasoning and output limit fields depend on the server. Send the chat request first, then the simulated file request and the fix with the tool history. Use the sampling settings in each profile without a fixed seed. For each request body, run [Streaming measurement](#streaming-measurement).
 
 #### Chat
 
@@ -165,9 +167,9 @@ $request.stream_options = @{include_usage=$true}
 $body = $request | ConvertTo-Json -Depth 20 -Compress
 ```
 
-Dopo lo streaming verifica l’orario con `$risposta -match '11[:.]30'`.
+After streaming, check the time with `$reply -match '11[:.]30'`.
 
-#### Richieste per il coding in due turni
+#### Two-turn coding test
 
 ```powershell
 $request = Get-Content -Raw -LiteralPath coding-agent.json | ConvertFrom-Json -AsHashtable
@@ -176,72 +178,75 @@ $request.stream_options = @{include_usage=$true}
 $body = $request | ConvertTo-Json -Depth 20 -Compress
 ```
 
-Esegui il blocco di streaming una volta. Controlla la richiesta dello strumento e costruisci la risposta simulata nella stessa finestra. Non aprire alcun percorso indicato dal modello.
+Run the streaming block once. Check the tool request and build the simulated response in the same terminal. Never open a path supplied by the model.
 
 ```powershell
-if ($fine -ne 'tool_calls' -or !$tcID -or $tcName -cne 'read_file' -or ($tcArgs|ConvertFrom-Json).path -cne 'src/example.py') {
-    throw 'Richiesta strumento inattesa'
+if ($finish -ne 'tool_calls' -or !$tcID -or $tcName -cne 'read_file' -or ($tcArgs|ConvertFrom-Json).path -cne 'src/example.py') {
+    throw 'Unexpected tool request'
 }
-$message = @{role='assistant'; content=$risposta; tool_calls=@(
+$message = @{role='assistant'; content=$reply; tool_calls=@(
     @{id=$tcID; type='function'; function=@{name=$tcName; arguments=$tcArgs}}
 )}
-if ($pensiero) { $message.reasoning_content = $pensiero }
+if ($reasoning) { $message.reasoning_content = $reasoning }
 $code = "def first_even(values):`n    return next((v for v in values if v % 2 == 0), None) or -1"
 $request.messages += @($message, @{role='tool'; tool_call_id=$tcID; content=$code})
 $body = $request | ConvertTo-Json -Depth 20 -Compress
 ```
 
-Ripeti il blocco di streaming. Controlla a mano che la funzione conservi lo zero, restituisca −1 in assenza di numeri pari e includa due assert. Non salvare i messaggi o il ragionamento su disco.
+Run the streaming block again. Check manually that the function preserves zero, returns −1 when there are no even values and includes two assertions. Keep messages and reasoning in memory only.
 
-### Registri sintetici
+### Synthetic logs
 
-Verifica il conteggio restituito dal tokenizer prima della richiesta.
+Use the server tokenizer to verify the formatted input before sending each request. The English settings were checked with Basalt’s tokenizer only. They are starting values for llama.cpp and Tandem. No English generation benchmark was run.
 
-| Input effettivo | `$n` | `$pad` |
-|---:|---:|---:|
-| 16.316 | 138 | 18 |
-| 131.072 | 1118 | 114 |
-| 262.000 | 2238 | 2 |
+| Target input tokens | English `$n` | English `$pad` | Original Italian `$n` | Original Italian `$pad` |
+|---:|---:|---:|---:|---:|
+| 16,316 | 157 | 19 | 138 | 18 |
+| 131,072 | 1271 | 33 | 1118 | 114 |
+| 262,000 | 2542 | 48 | 2238 | 2 |
 
-Per llama.cpp e Tandem prepara una richiesta con i comandi seguenti. Inizia dalla prima riga della tabella.
+Start with the first English row. If the count differs, adjust `$pad` by the remaining token count. Reduce `$n` first if the padding would be negative. Rebuild and recount until the formatted length matches exactly.
 
 ```powershell
-$n = 138
-$pad = 18
-$intro="Leggi tutto il registro dei servizi. Solo tre righe iniziano con ALLARME. Memorizza i loro codici a sei cifre nell'ordine in cui compaiono.`n"
-$end="Fine del registro. Scrivi sulla prima riga solo i tre codici ALLARME, in ordine, separati da spazi. Poi proponi dieci controlli tecnici per indagare le anomalie, con una frase dettagliata per ciascun controllo."
-$records="Esecuzione {0:D5} | ordini | risposta 200 | durata {1:D3} ms | righe {2:D4}`nEsecuzione {0:D5} | indice aggiornato | documenti {2:D4} | attesa {1:D3} ms`nEsecuzione {0:D5} | coda elaborata | tentativi 1 | ritardo {3:D3} ms`nEsecuzione {0:D5} | archivio salvato | dimensione {2:D4} KiB | blocchi {3:D3}`n"
-$righe = for ($i = 0; $i -lt $n; $i++) {
-    if ($i -eq [math]::Floor($n * 0.05)) { "ALLARME 456729 | ordini`n" }
-    if ($i -eq [math]::Floor($n * 0.50)) { "ALLARME 831605 | indice`n" }
-    if ($i -eq [math]::Floor($n * 0.95)) { "ALLARME 274193 | archivio`n" }
+$id = 'qwen4'
+$n = 157
+$pad = 19
+$intro="Read the entire service log. Only three lines start with ALERT. Remember their six-digit codes in the order they appear.`n"
+$end="End of log. On the first line, write only the three ALERT codes in order, separated by spaces. Then suggest ten technical checks to investigate the anomalies, with one detailed sentence for each check."
+$records="Run {0:D5} | orders | response 200 | duration {1:D3} ms | rows {2:D4}`nRun {0:D5} | index updated | documents {2:D4} | wait {1:D3} ms`nRun {0:D5} | queue processed | attempts 1 | delay {3:D3} ms`nRun {0:D5} | archive saved | size {2:D4} KiB | blocks {3:D3}`n"
+$lines = for ($i = 0; $i -lt $n; $i++) {
+    if ($i -eq [math]::Floor($n * 0.05)) { "ALERT 456729 | orders`n" }
+    if ($i -eq [math]::Floor($n * 0.50)) { "ALERT 831605 | index`n" }
+    if ($i -eq [math]::Floor($n * 0.95)) { "ALERT 274193 | archive`n" }
     $records -f $i,(($i*17+13)%1000),(($i*613+19)%10000),(($i*41+73)%1000)
 }
-$testo = $intro + ($righe -join '') + 'Conferme' + (' OK' * $pad) + "`n" + $end
-$messaggi = @(@{role='user'; content=$testo})
-$prova = @{model=$id; messages=$messaggi; reasoning_effort='low'} | ConvertTo-Json -Depth 6
-$prompt = Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $prova -NoProxy -MaximumRedirection 0
+$text = $intro + ($lines -join '') + 'Confirmations' + (' OK' * $pad) + "`n" + $end
+$messages = @(@{role='user'; content=$text})
+$payload = @{model=$id; messages=$messages; reasoning_effort='low'} | ConvertTo-Json -Depth 6
+$prompt = Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $payload -NoProxy -MaximumRedirection 0
 $test = @{content=$prompt.prompt; add_special=$true; parse_special=$true} | ConvertTo-Json -Compress
-$conta = Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0
-$numero = $conta.tokens.Count
-$numero
+$tokenized = Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0
+$tokenCount = $tokenized.tokens.Count
+$tokenCount
 ```
 
-Controlla il conteggio formattato prima della chat. Varia `$pad` solo se necessario, poi ripeti il conteggio. Il test richiede 48 token di ragionamento e 144 di output complessivo. La risposta deve contenere i tre codici in ordine sulla prima riga. I tempi escludono la preparazione e il conteggio del testo. Su llama.cpp e Tandem invia ogni registro con cache del prompt disattivata.
+Verify the formatted length before sending. The limits are 48 reasoning tokens and 144 total output tokens. Expect the three codes in order on the first line. Timing excludes text preparation and token counting. Disable the prompt cache for each log on llama.cpp and Tandem. Run [Streaming measurement](#streaming-measurement) with the resulting `$body`.
 
 ```powershell
 $body = @{
-    model=$id; messages=$messaggi; temperature=0
+    model=$id; messages=$messages; temperature=0
     reasoning_effort='low'; reasoning_budget_tokens=48; max_tokens=144
     cache_prompt=$false; stream=$true; stream_options=@{include_usage=$true}
 } | ConvertTo-Json -Depth 8 -Compress
 ```
 
-### Cache persistente e coding
+### Persistent cache and coding
 
-#### Preparare la sessione
+#### Prepare the session
 
-Usa `coding-agent.json` del ramo attivo. Sistema, tool e testo della richiesta sono gli stessi. Il client conserva tutto lo scambio solo in memoria, incluse le informazioni necessarie al template. Il primo messaggio utente contiene il registro e termina con il ticket su `first_even`. Per ripetere una sessione da zero esegui di nuovo questo blocco.
+Start with `coding-agent.json` from the active branch, keeping its system prompt, tool schema and ticket. Keep the entire exchange in memory, including the fields used by the template. The first user message contains the log followed by the `first_even` ticket. Rerun this block to start a new session.
+
+The original Italian values were `$n = 2224` and `$pad = 229`. Basalt’s tokenizer counted 260,800 tokens for the English request at `$n = 2528` and `$pad = 79`. Verify that count with this engine before generating. Adjust `$pad` if needed and rerun the block until the count matches. Reuse these settings for every run with the same prefix.
 
 ```powershell
 $api='http://127.0.0.1:8080'
@@ -258,43 +263,43 @@ if($llama){$q.cache_prompt=$true}
 $max=if($llama){'max_tokens'}else{'max_completion_tokens'}
 $q[$max]=192
 $q.reasoning_budget_tokens=96
-$n = 2224
-$pad = 229
-$intro="Registro CI del progetto. Tre righe ALLARME contengono i codici di incidente, da ricordare per il report finale. Ora usa il ticket dopo il registro.`n"
-$end="Fine del registro. Ticket prioritario. "+$q.messages[1].content+" Prima di rispondere chiama read_file una sola volta per src/example.py."
-$records="Esecuzione {0:D5} | ordini | risposta 200 | durata {1:D3} ms | righe {2:D4}`nEsecuzione {0:D5} | indice aggiornato | documenti {2:D4} | attesa {1:D3} ms`nEsecuzione {0:D5} | coda elaborata | tentativi 1 | ritardo {3:D3} ms`nEsecuzione {0:D5} | archivio salvato | dimensione {2:D4} KiB | blocchi {3:D3}`n"
-$righe = for ($i = 0; $i -lt $n; $i++) {
-    if ($i -eq [math]::Floor($n * 0.05)) { "ALLARME 456729 | ordini`n" }
-    if ($i -eq [math]::Floor($n * 0.50)) { "ALLARME 831605 | indice`n" }
-    if ($i -eq [math]::Floor($n * 0.95)) { "ALLARME 274193 | archivio`n" }
+$n = 2528
+$pad = 79
+$intro="Project CI log. Three ALERT lines contain incident codes. Remember them for the final report. Now work on the ticket after the log.`n"
+$end="End of log. Priority ticket. "+$q.messages[1].content+" Before answering, call read_file once for src/example.py."
+$records="Run {0:D5} | orders | response 200 | duration {1:D3} ms | rows {2:D4}`nRun {0:D5} | index updated | documents {2:D4} | wait {1:D3} ms`nRun {0:D5} | queue processed | attempts 1 | delay {3:D3} ms`nRun {0:D5} | archive saved | size {2:D4} KiB | blocks {3:D3}`n"
+$lines = for ($i = 0; $i -lt $n; $i++) {
+    if ($i -eq [math]::Floor($n * 0.05)) { "ALERT 456729 | orders`n" }
+    if ($i -eq [math]::Floor($n * 0.50)) { "ALERT 831605 | index`n" }
+    if ($i -eq [math]::Floor($n * 0.95)) { "ALERT 274193 | archive`n" }
     $records -f $i,(($i*17+13)%1000),(($i*613+19)%10000),(($i*41+73)%1000)
 }
-$prefix=$intro+($righe -join '')+'Conferme'
+$prefix=$intro+($lines -join '')+'Confirmations'
 $q.messages[1].content=$prefix+(' OK' * $pad)+"`n"+$end
-$prova=$q|ConvertTo-Json -Depth 24 -Compress
-$prompt=Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $prova -NoProxy -MaximumRedirection 0 -TimeoutSec 90
-if(!$prompt.prompt){throw 'template non disponibile'}
+$payload=$q|ConvertTo-Json -Depth 24 -Compress
+$prompt=Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $payload -NoProxy -MaximumRedirection 0 -TimeoutSec 90
+if(!$prompt.prompt){throw 'Template unavailable'}
 $test=@{content=$prompt.prompt;add_special=$true;parse_special=$true}|ConvertTo-Json -Compress
-$conta=Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0 -TimeoutSec 90
-$numero=$conta.tokens.Count
-"input previsto=$numero"
-if ($numero -ne 260800) { throw 'Verificare template e conteggio' }
+$tokenized=Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0 -TimeoutSec 90
+$tokenCount=$tokenized.tokens.Count
+"formatted input=$tokenCount"
+if ($tokenCount -ne 260800) { throw 'Check template and count' }
 ```
 
-#### Preparare il prefisso
+#### Save the prefix
 
-Solo al primo utilizzo di **llama.cpp**. Il prefisso comprende 260.768 token. Tratteniamo gli ultimi 32 token della richiesta per verificare la continuazione. Si usa il tokenizer del server e si inviano gli ID numerici a `/completion`. È un’operazione nativa di preparazione, separata dalla successiva chat OpenAI. Il parametro `n_predict=0` sulla build provata può comunque far risultare un token predetto. Non aggiungerlo alla conversazione. Controlla che il numero di token salvati sia esattamente quello del prefisso.
+Prepare the prefix once for **llama.cpp**. The first 260,768 tokens form the prefix. Hold back the final 32 tokens to test continuation. Use the server tokenizer and send the token IDs to the native `/completion` endpoint before starting the OpenAI chat. With `n_predict=0`, the tested build may still report one predicted token. Leave it out of the conversation. Confirm that the saved token count matches the prefix exactly.
 
-Scegli un nome nuovo, senza percorsi. Inizia con uno slot libero. Su un container appena ricreato la memoria dello slot è vuota. Non inviare altre richieste tra la preparazione e il salvataggio.
+Use a fresh filename without a path. Start with an empty slot, as in a newly created container. Send no other requests between preparation and saving.
 
 ```powershell
 $name = 'ci-260768-' + [guid]::NewGuid().ToString('N') + '.bin'
 $name
 docker compose exec -T llm test ! -e "/state/slots/$name"
-if ($LASTEXITCODE) { throw 'Scegli un nome nuovo' }
-$tokens=$conta.tokens[0..($numero-33)]
+if ($LASTEXITCODE) { throw 'Choose a new filename' }
+$tokens=$tokenized.tokens[0..($tokenCount-33)]
 $inputN=$tokens.Count
-"prefisso previsto=$inputN"
+"expected prefix=$inputN"
 $warm=@{id_slot=0;prompt=$tokens;n_predict=0;cache_prompt=$true;temperature=0} |ConvertTo-Json -Depth 6 -Compress
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $warmRes=Invoke-RestMethod "$api/completion" -Headers $headers -Method Post -ContentType 'application/json' -Body $warm -NoProxy -MaximumRedirection 0 -TimeoutSec 3600
@@ -302,26 +307,26 @@ $clock.Stop()
 "prefill $($clock.ElapsedMilliseconds) ms"
 $warmRes|Select-Object tokens_evaluated,tokens_predicted,stop_type,id_slot,truncated|ConvertTo-Json -Compress
 $warmRes.timings |Select-Object cache_n,prompt_n,prompt_ms,prompt_per_second,predicted_n |ConvertTo-Json -Compress
-if ($warmRes.tokens_evaluated -ne $inputN -or $warmRes.truncated -or $warmRes.tokens_predicted -gt 1){throw 'verifica prefill'}
+if ($warmRes.tokens_evaluated -ne $inputN -or $warmRes.truncated -or $warmRes.tokens_predicted -gt 1){throw 'Check prefill'}
 $f=@{filename=$name}|ConvertTo-Json -Compress
 $bare=Invoke-WebRequest "$api/slots/0?action=save" -Method Post -ContentType 'application/json' -Body $f -NoProxy -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 25
-"slot anonimo $($bare.StatusCode)"
-if($bare.StatusCode -ne 401){throw 'autenticazione slot'}
+"Unauthenticated slot request $($bare.StatusCode)"
+if($bare.StatusCode -ne 401){throw 'Check slot authentication'}
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $saved=Invoke-RestMethod "$api/slots/0?action=save" -Headers $headers -Method Post -ContentType 'application/json' -Body $f -NoProxy -MaximumRedirection 0 -TimeoutSec 300
 $clock.Stop()
 "save ms=$($clock.ElapsedMilliseconds)"
 $saved|Select-Object id_slot,n_saved,n_written,timings |ConvertTo-Json -Compress
-if ($saved.n_saved -ne $inputN -or $saved.n_written -lt 1){throw 'verifica salvataggio'}
+if ($saved.n_saved -ne $inputN -or $saved.n_written -lt 1){throw 'Check saved state'}
 docker compose exec -T llm chmod 600 "/state/slots/$name"
-if ($LASTEXITCODE) { throw 'Controllare i permessi del file' }
+if ($LASTEXITCODE) { throw 'Check file permissions' }
 ```
 
-Annota il nome del file. Puoi procedere ai [turni di coding](#turni-di-coding) usando lo slot corrente oppure ricreare il servizio e verificare la persistenza. La cartella è privata, ma il contenuto è in chiaro. Gli endpoint di salvataggio e ripristino sono accessibili a chi possiede la chiave del servizio. Non usarli per salvare una conversazione in corso con risposte o dati riservati.
+Record the filename. Continue to the [coding turns](#coding-turns) with the current slot or recreate the service to test persistence. The directory is private but the data is unencrypted. Anyone with the service key can access the save and restore endpoints. Never save a live conversation with replies or confidential data.
 
-#### Ripristinare lo slot
+#### Restore the slot
 
-Solo per **llama.cpp**, dopo un riavvio o una ricreazione. Prima prepara lo stesso messaggio e il conteggio con il blocco [Preparare la sessione](#preparare-la-sessione), senza inviarlo alla chat. Se hai appena salvato il file e vuoi riprodurre la prova di persistenza, ricrea il container e attendi HTTP 200 da `/health`.
+Use this procedure for **llama.cpp** after restarting or recreating the container. [Prepare the session](#prepare-the-session) with the same message and token count without sending it to the chat endpoint. To test persistence immediately after saving, recreate the container and wait for HTTP 200 from `/health`.
 
 ```powershell
 docker compose up -d --force-recreate --no-build --pull never llm
@@ -329,10 +334,10 @@ docker compose ps
 (Invoke-WebRequest "$api/health" -NoProxy -SkipHttpErrorCheck).StatusCode
 ```
 
-Usa il nome annotato, per esempio quello della prova locale. Il file non è in Git. Sulla prima installazione è necessario produrlo con il blocco precedente. Non importare file di stato da altre persone.
+Replace the example filename with the name recorded during the save. Git does not contain the state file. On a new installation, [save the prefix](#save-the-prefix) first. Never import someone else’s state files.
 
 ```powershell
-$name = 'NOME-DEL-FILE-SALVATO.bin'
+$name = 'SAVED-FILENAME.bin'
 $inputN = 260768
 $f=@{filename=$name}|ConvertTo-Json -Compress
 $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -340,30 +345,30 @@ $restored=Invoke-RestMethod "$api/slots/0?action=restore" -Headers $headers -Met
 $clock.Stop()
 "restore ms=$($clock.ElapsedMilliseconds)"
 $restored|Select-Object id_slot,n_restored,n_read,timings |ConvertTo-Json -Compress
-if ($restored.n_restored -ne $inputN -or $restored.n_read -lt 1){throw 'verifica ripristino'}
+if ($restored.n_restored -ne $inputN -or $restored.n_read -lt 1){throw 'Check restore'}
 ```
 
-Controlla nella prima risposta dopo il ripristino i contatori `cache_n`, `prompt_n` e `usage.prompt_tokens_details.cached_tokens`. La loro somma utile è `cache_n + prompt_n = usage.prompt_tokens`. Il conteggio `cached_tokens` conferma `cache_n` e non si somma una seconda volta.
+Check `cache_n`, `prompt_n` and `usage.prompt_tokens_details.cached_tokens` in the first response after restoring. Verify `cache_n + prompt_n = usage.prompt_tokens`. The `cached_tokens` value confirms `cache_n`. Count it only once.
 
-Per ripetere anche la variante con ticket modificato, riparti dal blocco iniziale, cambia soltanto la frase finale prima del conteggio e carica lo stesso stato. Questa volta attenditi 260.801 token formattati anziché 260.800. Nel controllo iniziale adegua il numero atteso solo per questa variante.
+To repeat the modified-ticket variant, start again with the same prefix and padding. Change the final sentence just before tokenization and restore the same state. The original variant had 260,801 formatted tokens compared with 260,800 in the baseline. Adjust the expected count only for this variant. Basalt’s tokenizer confirmed that the English change adds one token and leaves the first 260,768 IDs unchanged. Check both conditions on this engine too.
 
 ```powershell
-$q.messages[1].content = $q.messages[1].content.Replace("una sola volta per src/example.py.", "esattamente una volta sul file src/example.py.")
+$q.messages[1].content = $q.messages[1].content.Replace("once for src/example.py.", "exactly once for src/example.py.")
 ```
 
-#### Turni di coding
+#### Coding turns
 
-Il profilo resta `high`, con temperatura zero e schema degli strumenti costante. Limitiamo l’uscita per lasciare spazio alle interazioni successive. Il budget di ragionamento è incluso nell’uscita e alcuni motori lo superano durante la chiusura del pensiero.
+Keep reasoning effort at `high`, temperature at zero and the tool schema unchanged. Limit each output to leave room for subsequent turns. The reasoning budget counts toward the output limit. Some engines exceed that budget while closing the reasoning block.
 
-| Turno | Prova | Budget ragionamento | Limite di uscita |
+| Turn | Task | Reasoning budget | Output limit |
 |---|---|---:|---:|
-| 1 | Chiamata simulata a `read_file` | 96 | 192 |
-| 2 | Correzione del difetto che perde lo zero | 128 | 320 |
-| 3 | Assert per generatore e sequenza vuota | 96 | 224 |
-| 4 | Recupero dei tre codici dal registro iniziale | 80 | 192 |
-| 5 | Verifica dei tre risultati e spiegazione | 48 | 144 |
+| 1 | Simulate `read_file` | 96 | 192 |
+| 2 | Fix the bug that discards zero | 128 | 320 |
+| 3 | Add assertions for a generator and an empty sequence | 96 | 224 |
+| 4 | Recall the three codes from the initial log | 80 | 192 |
+| 5 | Verify the three results and explain | 48 | 144 |
 
-Per ciascun turno imposta `$turn` da 1 a 5 in sequenza. Non eseguire il codice restituito dal modello. Mantieni la stessa finestra di PowerShell per tutta la sessione.
+Set `$turn` to 1 through 5 in order. Never execute the code returned by the model. Use the same PowerShell session throughout.
 
 ```powershell
 $turn = 1
@@ -373,70 +378,70 @@ $q[$max] = $limits[$turn-1]
 $q.reasoning_budget_tokens = $budgets[$turn-1]
 ```
 
-Solo al turno 5, prima di costruire `$body`, completa l’ultima richiesta a 262.000 token di ingresso. Le ripetizioni sintetiche simulano il testo aggiuntivo di un report CI. Non vengono inserite nel prefisso già elaborato.
+Only on turn 5, before constructing `$body`, pad the final request to 262,000 input tokens. Repeated text simulates additional CI report content without changing the processed prefix.
 
 ```powershell
-$prova=$q|ConvertTo-Json -Depth 24 -Compress
-$prompt=Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $prova -NoProxy -MaximumRedirection 0 -TimeoutSec 90
-if(!$prompt.prompt){throw 'template non disponibile'}
+$payload=$q|ConvertTo-Json -Depth 24 -Compress
+$prompt=Invoke-RestMethod "$api/apply-template" -Headers $headers -Method Post -ContentType 'application/json' -Body $payload -NoProxy -MaximumRedirection 0 -TimeoutSec 90
+if(!$prompt.prompt){throw 'Template unavailable'}
 $test=@{content=$prompt.prompt;add_special=$true;parse_special=$true}|ConvertTo-Json -Compress
-$conta=Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0 -TimeoutSec 90
-$numero=$conta.tokens.Count
-"input previsto=$numero"
-$deltaPad = 262000 - $numero
-if ($deltaPad -lt 0 -or $deltaPad -gt 1800) { throw 'Verificare la cronologia' }
+$tokenized=Invoke-RestMethod "$api/tokenize" -Headers $headers -Method Post -ContentType 'application/json' -Body $test -NoProxy -MaximumRedirection 0 -TimeoutSec 90
+$tokenCount=$tokenized.tokens.Count
+"formatted input=$tokenCount"
+$deltaPad = 262000 - $tokenCount
+if ($deltaPad -lt 0 -or $deltaPad -gt 1800) { throw 'Check history' }
 $q.messages[-1].content = "CI" + (' OK' * $deltaPad) + "`n" + $last
 ```
 
-Per ciascun turno prepara il corpo e poi esegui il blocco [Misura in streaming](#misura-in-streaming) senza modificare il corpo.
+Prepare the body for each turn and pass it unchanged to [Streaming measurement](#streaming-measurement).
 
 ```powershell
 $body = $q | ConvertTo-Json -Depth 24 -Compress
 ```
 
-Per ogni risposta annota i soli contatori. Dopo i turni da 1 a 4 conserva il messaggio e accoda il successivo come nel blocco seguente. Non proseguire se lo strumento o il percorso sono diversi da quelli previsti. Il file viene simulato da una stringa costante. Nessuna lettura dal PC è collegata al tool.
+Record only the counters from each response. After turns 1–4, keep the message in memory and append the next one as shown below. Stop if the tool or path differs from the expected value. A constant string simulates the file. The tool has no access to the computer.
 
 ```powershell
-$assistant = @{role='assistant'; content=$risposta}
-if ($pensiero) { $assistant.reasoning_content = $pensiero }
+$assistant = @{role='assistant'; content=$reply}
+if ($reasoning) { $assistant.reasoning_content = $reasoning }
 if ($turn -eq 1) {
-    if ($fine -ne 'tool_calls' -or !$tcID -or $tcName -cne 'read_file' -or ($tcArgs|ConvertFrom-Json).path -cne 'src/example.py') {
-        throw 'Chiamata inattesa'
+    if ($finish -ne 'tool_calls' -or !$tcID -or $tcName -cne 'read_file' -or ($tcArgs|ConvertFrom-Json).path -cne 'src/example.py') {
+        throw 'Unexpected tool call'
     }
     $assistant.tool_calls = @(@{id=$tcID; type='function'; function=@{name=$tcName; arguments=$tcArgs}})
     $code = "def first_even(values):`n    return next((v for v in values if v % 2 == 0), None) or -1"
     $next = @{role='tool'; tool_call_id=$tcID; content=$code}
 }
 if ($turn -eq 2) {
-    $next = @{role='user'; content='Aggiungi solo due assert Python di regressione per first_even. Usa un generatore con 3, -2, 0 e poi una lista vuota. Nessuna esecuzione.'}
+    $next = @{role='user'; content='Add only two Python regression assertions for first_even. Use a generator containing 3, -2, 0 and then an empty list. Do not run them.'}
 }
 if ($turn -eq 3) {
-    $next = @{role='user'; content='Per il report della modifica recupera i tre codici ALLARME dal registro CI iniziale. Scrivi solo i tre numeri originali in ordine separati da spazi.'}
+    $next = @{role='user'; content='For the change report, retrieve the three ALERT codes from the original CI log. Write only the three original numbers in order, separated by spaces.'}
 }
 if ($turn -eq 4) {
-    $risposta.Trim() -ceq '456729 831605 274193'
-    $last = "Fine CI. Riepilogo per il revisore. Prima riga solo i risultati di first_even per [1,0,4], [3,-2,0] e [] separati da spazi. Poi spiega il difetto e i test in dettaglio."
+    $reply.Trim() -ceq '456729 831605 274193'
+    $last = "End of CI. Summary for the reviewer. On the first line, write only the results of first_even for [1,0,4], [3,-2,0] and [], separated by spaces. Then explain the bug and the tests in detail."
     $next = @{role='user'; content="CI" + "`n" + $last}
 }
 if ($turn -lt 5) { $q.messages += @($assistant,$next) }
 ```
 
-Per il turno 5 controlla la prima riga senza stampare il testo generato. Il limite complessivo può troncare la spiegazione seguente.
+On turn 5, check the first line without printing the generated text. The total output limit may cut the explanation short.
 
 ```powershell
-($risposta.Trim() -split "\n")[0].Trim() -ceq '0 -2 -1'
+($reply.Trim() -split "\n")[0].Trim() -ceq '0 -2 -1'
 ```
 
-I campi di velocità si riferiscono ai soli token elaborati dal motore. I tempi del client includono invio e streaming HTTP. I tempi di avvio, salvataggio, ripristino, costruzione del testo, compilazione del template e conteggio preliminare sono separati.
+Throughput covers only the tokens that the engine processed. Client timings include HTTP transmission and streaming. Measure startup, save, restore, input construction, template rendering and preliminary token counting separately.
 
-### Misura in streaming
+### Streaming measurement
 
-Esegui questo blocco dopo aver preparato il corpo di ciascuna richiesta. La POST anonima deve ricevere HTTP 401. I tempi del client partono solo con la richiesta autenticata. Il primo frammento di testo, ragionamento o richiesta di strumento misura il tempo al primo token. I tempi del testo visibile e della chiamata allo strumento sono distinti. I pacchetti vuoti non contano.
+Run this block after preparing each request body. The unauthenticated POST must return HTTP 401. Client timing begins with the authenticated request. Time to first token measures the first fragment of text, reasoning or tool call. Time to visible text and time to a tool call are separate. Ignore empty chunks.
 
 ```powershell
-$anonima = Invoke-WebRequest "$base/chat/completions" -Method Post -ContentType 'application/json' -Body $body -NoProxy -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 30
-"anonima $($anonima.StatusCode)"
-if ($anonima.StatusCode -ne 401) { throw 'Controllare autenticazione' }
+$anonymous = Invoke-WebRequest "$base/chat/completions" -Method Post -ContentType 'application/json' -Body $body -NoProxy -SkipHttpErrorCheck -MaximumRedirection 0 -TimeoutSec 30
+"Unauthenticated request $($anonymous.StatusCode)"
+if ($anonymous.StatusCode -ne 401) { throw 'Check authentication' }
 $handler = [Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
 $handler.UseProxy = $false
@@ -445,57 +450,57 @@ $client.Timeout = [TimeSpan]::FromMinutes(60)
 $req = [Net.Http.HttpRequestMessage]::new('POST', "$base/chat/completions")
 $req.Headers.Add('Authorization', $headers.Authorization)
 $req.Content = [Net.Http.StringContent]::new($body, [Text.Encoding]::UTF8, 'application/json')
-$primo = $visibile = $uso = $tempi = $fine = $null
-$risposta = $pensiero = $tcID = $tcName = $tcArgs = ''
-$chiamata = $null
-$cronometro = [Diagnostics.Stopwatch]::StartNew()
+$firstMs = $visibleMs = $usage = $timings = $finish = $null
+$reply = $reasoning = $tcID = $tcName = $tcArgs = ''
+$toolMs = $null
+$timer = [Diagnostics.Stopwatch]::StartNew()
 try {
     $http = $client.Send($req, [Net.Http.HttpCompletionOption]::ResponseHeadersRead)
     [void]$http.EnsureSuccessStatusCode()
-    $lettore = [IO.StreamReader]::new($http.Content.ReadAsStream())
-    while ($null -ne ($linea = $lettore.ReadLine())) {
-        if ($linea -eq 'data: [DONE]') { break }
-        if (!$linea.StartsWith('data: ')) { continue }
-        $evento = $linea.Substring(6) | ConvertFrom-Json
-        if ($evento.usage) { $uso = $evento.usage }
-        if ($evento.timings) { $tempi = $evento.timings }
-        if (!$evento.choices.Count) { continue }
-        $delta = $evento.choices[0].delta
-        if ($evento.choices[0].finish_reason) { $fine = $evento.choices[0].finish_reason }
+    $reader = [IO.StreamReader]::new($http.Content.ReadAsStream())
+    while ($null -ne ($line = $reader.ReadLine())) {
+        if ($line -eq 'data: [DONE]') { break }
+        if (!$line.StartsWith('data: ')) { continue }
+        $chunk = $line.Substring(6) | ConvertFrom-Json
+        if ($chunk.usage) { $usage = $chunk.usage }
+        if ($chunk.timings) { $timings = $chunk.timings }
+        if (!$chunk.choices.Count) { continue }
+        $delta = $chunk.choices[0].delta
+        if ($chunk.choices[0].finish_reason) { $finish = $chunk.choices[0].finish_reason }
         if ($delta.tool_calls) {
-            if (!$chiamata) { $chiamata=$cronometro.ElapsedMilliseconds }
+            if (!$toolMs) { $toolMs=$timer.ElapsedMilliseconds }
             foreach($tc in $delta.tool_calls) {
-                if ($null -ne $tc.index -and $tc.index -ne 0) {throw 'Chiamate multiple'}
+                if ($null -ne $tc.index -and $tc.index -ne 0) {throw 'Multiple tool calls'}
                 if ($tc.id) { $tcID=$tc.id }
                 $tcName+=$tc.function.name
                 $tcArgs+=$tc.function.arguments
             }
         }
-        $pensiero += $delta.reasoning_content
-        if (!$primo -and ($delta.content -or $delta.reasoning_content -or $delta.tool_calls)) { $primo = $cronometro.ElapsedMilliseconds }
-        if (!$visibile -and $delta.content) { $visibile = $cronometro.ElapsedMilliseconds }
-        $risposta += $delta.content
+        $reasoning += $delta.reasoning_content
+        if (!$firstMs -and ($delta.content -or $delta.reasoning_content -or $delta.tool_calls)) { $firstMs = $timer.ElapsedMilliseconds }
+        if (!$visibleMs -and $delta.content) { $visibleMs = $timer.ElapsedMilliseconds }
+        $reply += $delta.content
     }
-    $cronometro.Stop()
+    $timer.Stop()
 } finally { $client.Dispose() }
-if ($linea -ne 'data: [DONE]' -or !$uso -or !$tempi) { throw 'Misura incompleta' }
+if ($line -ne 'data: [DONE]' -or !$usage -or !$timings) { throw 'Incomplete measurement' }
 [pscustomobject]@{
-  status=[int]$http.StatusCode;ttftMs=$primo;textMs=$visibile;toolMs=$chiamata;ms=$cronometro.ElapsedMilliseconds;finish=$fine
-  prompt=$uso.prompt_tokens;new=$tempi.prompt_n;cached=$tempi.cache_n;reuse=$uso.prompt_tokens_details.cached_tokens
-  generation=$uso.completion_tokens;thinking=$uso.completion_tokens_details.reasoning_tokens
-  pp=$tempi.prompt_per_second;tg=$tempi.predicted_per_second;ttftEngine=$tempi.time_to_first_token_ms
+  status=[int]$http.StatusCode;ttftMs=$firstMs;textMs=$visibleMs;toolMs=$toolMs;ms=$timer.ElapsedMilliseconds;finish=$finish
+  prompt=$usage.prompt_tokens;new=$timings.prompt_n;cached=$timings.cache_n;reuse=$usage.prompt_tokens_details.cached_tokens
+  generation=$usage.completion_tokens;thinking=$usage.completion_tokens_details.reasoning_tokens
+  pp=$timings.prompt_per_second;tg=$timings.predicted_per_second;ttftEngine=$timings.time_to_first_token_ms
 } | ConvertTo-Json -Compress
 ```
 
-Per le prove a tre codici controlla la prima riga con il comando seguente.
+For the three-code tests, check the first line with this command.
 
 ```powershell
-($risposta.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
+($reply.Trim() -split "\n")[0].Trim() -ceq '456729 831605 274193'
 ```
 
-Per confrontare le letture integrali, verifica che `new` corrisponda al conteggio iniziale e che `cached` sia zero. Nel secondo turno di coding è normale trovare token riutilizzati. `pp` e `tg` sono rispettivamente le velocità di lettura dei token nuovi e di generazione riportate dal motore. Tutti i tempi del client sono in millisecondi.
+For full prompt processing, check that `new` matches the preliminary count and `cached` is zero. The second coding turn normally reuses tokens. The engine reports `pp` for processing new prompt tokens and `tg` for generation, both in tokens per second. Client timings are in milliseconds.
 
-Durante le richieste lunghe controlla lo stato da un’altra finestra.
+Monitor long requests from another terminal. Use the last command on Windows with WSL 2. On native Linux, use `cat /proc/pressure/memory` instead.
 
 ```powershell
 docker compose ps
@@ -505,4 +510,4 @@ docker compose exec -T llm cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/memor
 wsl -d docker-desktop --exec cat /proc/pressure/memory
 ```
 
-Se il servizio si blocca per pressione sulla memoria, interrompi il solo servizio con `docker compose stop llm`. Un’interruzione senza risposta non fornisce una stima del tempo al primo token.
+If memory pressure stalls the service, stop only `llm` with `docker compose stop llm`. An interrupted run with no response cannot establish time to first token.
