@@ -21,7 +21,7 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](ESPERIMENTI.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
 
-Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Il profilo di uso quotidiano si trova su `motore/basalt`, mentre `main` conserva il servizio originario con llama.cpp. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
+Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Per tornare a Basalt Q2_K a 262k usa `main` e segui il relativo README. Il profilo originario di llama.cpp è conservato nel commit `bff8a97`. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
 
 ## Profili per chat e coding agent
 
