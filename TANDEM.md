@@ -1,6 +1,6 @@
 # Tandem v0.7.0 e i 266 tok/s su Qwen4
 
-**Con uno slot da 16.384 abbiamo ottenuto 100,41 tok/s su W1, 197 risposte corrette su 200.** Il massimo per una domanda è 130,17 tok/s. Il dato pubblicato di 266 tok/s non è stato raggiunto sul nostro PC Windows con Docker e WSL 2.
+**Il massimo aggregato locale su W1 è 111,72 tok/s a 8.192 token. A 16.384 abbiamo misurato 100,41 tok/s.** Entrambi i campioni hanno 197 risposte corrette su 200. Anche la singola risposta più veloce, 144,13 tok/s, è sotto i 266 dichiarati. Abbiamo replicato i carichi pubblici su Windows con Docker e WSL 2. Il motore ha accesso a meno RAM di quella installata sul PC.
 
 ## Che cosa dichiara il progetto
 
@@ -40,6 +40,35 @@ Le [statistiche interne](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/src/ll
 - **Riutilizzo**. In generazione il 95,33% delle coppie token-esperto era già in VRAM. La copertura dei percorsi più frequenti supera la percentuale di esperti memorizzabili. Nella memoria degli esperti su CPU, da 3.209 MiB, il motore conta 632.981 hit e 167.967 letture in generazione. Avere molti hit non elimina i costi delle letture rimanenti.
 - **I/O**. Il motore conta 663,2 GiB letti nella memoria degli esperti per prompt e generazione nel complesso. Il contatore di lettura del dispositivo del volume nel cgroup è cresciuto di 664,36 GiB durante W1. Sono letture cumulative della VM, non una misura dei byte fisicamente letti dalle celle NVMe. Lo swap finale del container era circa 258 MiB, senza OOM.
 - **Interpretazione**. C'è evidenza di letture continue anche a finestra ridotta. Non abbiamo una misura equivalente sul PC dell'autore. Non è possibile attribuire tutti i secondi persi a WSL, SSD, CPU o MTP separatamente.
+
+### Slot da 8.192
+
+Branch `prova/tandem-070-mtp-w1-8k`. Rispetto allo slot da 16.384 cambia solamente il parametro `-c` nel server. Stesso ordine delle domande, stesso client e stessi parametri di campionamento. Il numero di token effettivamente generati è diverso.
+
+| Finestra | Domande | Corrette | Input | Output | Generazione s | tok/s W1 | Picco per domanda tok/s | TTFT mediano s | Totale s |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8.192 | 1–40 | 39/40 | 4029 | 10.345 | 97,612 | 105,57 | 144,13 | 1,171 | 148,033 |
+| 8.192 | 1–100 | 99/100 | 10.308 | 25.336 | 230,571 | 109,45 | 144,13 | 1,110 | 348,976 |
+| 8.192 | 1–200 | 197/200 | 21.054 | 52.856 | 471,309 | 111,72 | 144,13 | 1,118 | 703,780 |
+
+Il client ufficiale stampa **111,7 tok/s** con 52.656 token nel numeratore. A 8k la velocità aggregata è il 42,00% del dato dichiarato e supera quella a 16k dell'11,27%. Includendo le attese si ottengono 75,10 tok/s. Avvio separato di 42,129 s. Prima domanda da 109 token, 121 in uscita, primo frammento a 5,707 s e generazione a 27,62 tok/s. Picco alla domanda 36 su 152 token di uscita. Una risposta ha raggiunto il limite.
+
+| Contatore del server dopo W1 | 8.192 | 16.384 |
+|---|---:|---:|
+| Capacità cache GPU su 20.400 MiB di esperti | 10.369,34 MiB | 10.170,12 MiB |
+| Proposte MTP massime dopo la scelta automatica | 3 | 2 |
+| Proposte accettate / generate | 37.310 / 46.207 | 34.610 / 40.256 |
+| Percentuale accettata | 80,75% | 85,97% |
+| Coppie token-esperto trovate in VRAM durante la generazione | 95,61% | 95,33% |
+| Letture di esperti durante la generazione | 150.739 | 167.967 |
+| GiB letti dal motore, prompt e generazione | 609,6 | 663,2 |
+| GiB letti dal dispositivo del volume nel cgroup | 610,58 | 664,36 |
+| Swap finale del container | 215 MiB | 258 MiB |
+| Processi terminati per memoria esaurita | 0 | 0 |
+
+Il passaggio a 8k ha liberato circa 199 MiB per gli esperti, portando la cache sopra la soglia del 50%. Ha ridotto le letture complessive e ha permesso al motore di proporre tre token alla volta. Il solo cambio di finestra non basta per avvicinare i 266 tok/s. Le due serie non isolano gli effetti di RAM, cache, accelerazione MTP o variazioni delle risposte.
+
+Una prima esecuzione a 8k si è interrotta dopo 75 richieste. Sulle prime 40 aveva ottenuto 112,42 tok/s e 38/40. Dopo il riavvio di Docker e la nuova verifica dei pesi abbiamo ripetuto l'intero campione dal principio. Le tabelle contengono solo esecuzioni complete. Lo scarto fra i due tentativi sulle stesse 40 domande suggerisce cautela nel leggere piccoli vantaggi.
 
 ## Prompt lungo W4
 
