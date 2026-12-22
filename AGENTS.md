@@ -1,10 +1,15 @@
 # Istruzioni per gli agenti
 
+## Documentazione e pubblicazione
+
+- Mantieni solo `README.md` per installazione e uso del branch, `AGENTS.md` per le istruzioni agli agenti ed [EXPERIMENTS.md](EXPERIMENTS.md) per revisioni, parametri, comandi di misura, esiti e limiti. Aggiorna i collegamenti alle sezioni e mantieni il confronto comune ai cinque branch.
+- Prima di pubblicare controlla i file in staging, i branch da distribuire e la loro cronologia. Verifica che le chiavi locali siano ignorate, che i modelli restino fuori da Git e che nessun file privato entri nella build. Non stampare segreti nei controlli. Se trovi una credenziale, interrompi la pubblicazione, identifica il percorso e segnala la necessità di revoca o rotazione senza riportarne il valore.
+
 ## Organizzazione degli esperimenti
 
-- Il profilo predefinito di `main` è Basalt Q2_K convertito con 262.144 token utili. Mantieni un branch permanente per motore, incluso `motore/basalt`. La versione precedente di `main` con llama.cpp è nel commit `bff8a97`. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Il profilo predefinito di `main` è Basalt Q2_K convertito con 262.144 token utili. Mantieni un branch permanente per motore, incluso `motore/basalt`. La versione precedente di `main` con llama.cpp è nel commit `bff8a97`. [EXPERIMENTS.md](EXPERIMENTS.md#revisioni-per-motore) collega ogni prova alla propria revisione e ai risultati.
 - Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
-- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
+- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e tabelle di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
 - Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `main` con Basalt e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto della prova Magnitude
