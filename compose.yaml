@@ -44,7 +44,7 @@ services:
       --host 0.0.0.0 --port 8080 --api-key-file /run/secrets/api_key
       --web-host 0.0.0.0 --web-port 8081 --health-loading 503
       --max-context 262152 --max-running 1 --vision off
-      --kv int8 --kv-pool full --ple-io direct --ple-row-cache 32768
+      --kv nvfp4 --kv-pool full --ple-io direct --ple-row-cache 32768
       --prefill auto:8192 --stall-seconds 300
       --prompt-cache 2 --prompt-cache-every 0 --suffix-draft 0 --spec 0
       --conversation-cache-mib 0 --conversation-cache-min-free-mib 2560
@@ -62,7 +62,7 @@ networks:
 
 volumes:
   state:
-    name: ${BASALT_Q2K_KV_VOLUME:-qwen4-basalt-kv-q2k-a4cfc94f}
+    name: ${BASALT_Q2K_KV_VOLUME:-qwen4-basalt-kv-q2k-nvfp4-a4cfc94f}
     external: true
   weights:
     name: qwen4-basalt-q2k-compat-a4cfc94f
