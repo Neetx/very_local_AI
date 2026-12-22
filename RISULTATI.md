@@ -1,6 +1,49 @@
 # Qwen4 sulla RTX 5070 Ti · Confronto locale
 
-**Basalt ha completato la prova da 262.144 token in 141,00 s.** llama.cpp ha generato quasi il doppio dei token al secondo, ma ha impiegato 1.037,13 s solo per arrivare al primo token. Per una richiesta nuova a finestra piena la lettura del prompt domina il tempo totale.
+[Indice di tutte le prove](ESPERIMENTI.md) · [Letture e scritture su disco](IO.md) · [Metodi di misura](MISURE.md) · [Replica Tandem](TANDEM.md)
+
+## Scelta attuale per il coding a 262k
+
+**Basalt 0.10.0 con il pack locale ottenuto dai GGUF Q2_K** è il profilo consigliato su questa RTX 5070 Ti con 16 GB di RAM. Configurazione e istruzioni nel branch `motore/basalt`. La scelta privilegia la prima lettura del contesto, la rapidità dei turni successivi e la generazione a finestra piena.
+
+Il prefisso ha richiesto circa 115 s per preparazione e salvataggio, contro 1.159 s con llama.cpp. Per i cinque turni a caldo abbiamo misurato 19,085 s contro 22,958 s. Nella ripresa dopo ricreazione la differenza di appena 87 ms è inconcludente. Le risposte avevano lunghezze diverse. La [prova dettagliata](Q2_K.md#confronto-operativo-a-262k) separa il pack convertito dai due motori che leggono direttamente i GGUF.
+
+Limiti da considerare prima dell’uso quotidiano. La conversione ha arrotondato 122 tensori, il container ha usato circa 1 GiB di swap e il test sintetico non stabilisce la qualità di una modifica al codice su un progetto reale. Per conservare i GGUF invariati e usare la build ufficiale, il riferimento rimane `motore/llama-cpp`. La configurazione di `main` resta invariata.
+
+La [replica dei 266 tok/s dichiarati da Tandem](TANDEM.md) con UD-Q4_K_XL e MTP ha dato **111,72 tok/s a 8k e 100,41 a 16k** sulle 200 domande W1. Sul testo W4 da circa 15.560 token il primo frammento a 16k ha richiesto 13,63 s di mediana. Queste prove sono escluse dalla classifica di coding a 262k.
+
+## Confronto a pesi invariati
+
+[Q2_K.md](Q2_K.md) confronta llama.cpp b13559 e Tandem 0.7.3 statico sui tre GGUF di ggml-org con SHA-256 identici. Cinque turni dopo ripristino in **26,763 s con llama.cpp e 58,223 s con Tandem**. Ultimo turno da 262.000 token di ingresso e 144 di uscita a 41,59 e 25,15 tok/s. Primo prefill da 260.768 token a 225,81 e 262,77 tok/s. Il caso Basalt NVFP4 qui sotto e le altre combinazioni di pesi misurano il profilo completo. La loro differenza non è attribuibile al solo motore.
+
+## Basalt con la conversione ufficiale dei GGUF Q2_K
+
+Il [confronto dei tre profili](Q2_K.md#confronto-operativo-a-262k) include la prova distinta con Basalt 0.10.0, ramo `motore/basalt`. Parte dagli stessi tre GGUF. Il pack da 29,03 GB ha 122 tensori con arrotondamenti e mantiene gli esperti quantizzati. Il controllo ufficiale ha convalidato 1.022 tensori, senza differenze rispetto alla conversione attesa. Il loader diretto su GGUF ha fallito prima dell’inferenza nel commit `0b98ff2`.
+
+Con il pack convertito dopo riavvio, Basalt ha completato cinque turni in **26,850 s**, con 783 token di uscita. llama.cpp ha impiegato **26,763 s** con 566 token. A caldo Basalt ha impiegato 19,085 s. Nell’ultimo turno dopo il riavvio ha generato 144 token a 49,90 tok/s. Il container ha usato circa 1 GiB di swap. Le configurazioni differiscono per precisione, risposte e formato KV. Il ciclo originario di Basalt NVFP4 è riportato sotto separatamente.
+
+## Confronto storico con Basalt NVFP4 in cinque turni a 262.144 token
+
+**Con il prefisso già su disco llama.cpp ha impiegato 26,763 s e Basalt 58,240 s.** Sulla prima richiesta entrambi hanno usato 260.768 token di cache su 260.800. La quinta ha raggiunto 262.000 token di ingresso e 144 di uscita. Le durate includono il ripristino dello stato e le risposte del modello. L’avvio del servizio è separato.
+
+| Prova | llama.cpp Q2_K | Basalt NVFP4 |
+|---|---:|---:|
+| Preparazione iniziale del prefisso, salvataggio incluso | 19 min 19 s | circa 2 min 6 s |
+| Cache su disco | 3,50 GiB | 1,77 GiB |
+| Primo token dopo il riavvio a modello pronto | 5,503 s | 4,689 s |
+| Primo frammento di chiamata allo strumento | 6,823 s | 9,021 s |
+| Generazione ultimo turno | 41,59 tok/s | 21,30 tok/s |
+| Cinque turni dopo ricreazione, ticket originale | 26,763 s | 58,240 s |
+| Cinque turni con ripristino, ticket modificato | 28,102 s | 65,079 s |
+| Cinque turni con stato già attivo, ticket originale | 22,958 s | 46,496 s |
+
+La preparazione iniziale è molto più breve su Basalt. Se il prefisso resta stabile, llama.cpp termina prima i cinque turni. Le risposte del ciclo principale contano rispettivamente 566 e 694 token. Il controllo finale sui tre risultati e il recupero dei codici sono riusciti per entrambi nel ciclo principale. La correzione Basalt ha raggiunto il limite del turno e non è stata convalidata. Le prove sono sintetiche e non misurano il completamento autonomo di una modifica su un progetto reale.
+
+Il [confronto della cache](CACHE.md) documenta le configurazioni `8ab650b` di llama.cpp e `deb1be9` di Basalt NVFP4, i tempi da client e le metriche da disco. Il [confronto precedente](CACHE.md#confronto-storico-con-basalt-senza-persistenza) usava `253cf48` senza persistenza. In quel caso Basalt richiedeva 180,445 s per ripartire dopo la ricreazione.
+
+## Richieste singole e coding in due turni
+
+**Basalt NVFP4 ha completato la prova da 262.144 token in 141,00 s.** llama.cpp ha generato quasi il doppio dei token al secondo, ma ha impiegato 1.037,13 s solo per arrivare al primo token. Per una richiesta nuova a finestra piena la lettura del prompt domina il tempo totale.
 
 Windows 11, Docker Desktop 4.103.0 su WSL 2, Ryzen 5 3600, 16 GB di RAM DDR4, RTX 5070 Ti da 16 GB con driver 610.88 e SSD NVMe. Prove locali del 21 dicembre 2026 con Qwen4-35B-A3B già caricato. Sono esclusi download, compilazione, avvio del server e conteggio preliminare dei token.
 
@@ -174,7 +217,7 @@ Abbiamo riutilizzato l’immagine, il volume locale verificato con SHA-256 e il 
 
 ## Misure storiche e varianti brevi
 
-I motori usano Q2_K salvo indicazione diversa. Per Basalt il commit `43bb0ca` identifica la configurazione originale, ripresa senza modifiche nel ramo `prova/basalt-confronto-262k`. Per ripetere le misure consulta `git show prova/basalt-confronto-262k:README.md`.
+I motori usano Q2_K salvo indicazione diversa. Per Basalt il commit `43bb0ca` identifica la configurazione originale, ripresa senza modifiche a Compose per le nove misure aggiuntive in `c7741d5`. Per ripetere le misure consulta `git show 253cf48:README.md`.
 
 ### Correzione di codice
 
@@ -187,7 +230,7 @@ Ordine per velocità di generazione della correzione di `first_even`. L’input 
 | llama.cpp con ragionamento | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s | `f46c5bb` |
 | Tandem con sospensione | 348 (307) | 613 | 70,4 | 43,6 | 14,62 s | `ad0c6f5` |
 | Magnitude con budget RAM 3 GiB | 351 (311) | 418 | 58,7 | 30,8 | 14,31 s | `c475e9b` |
-| Basalt NVFP4 | 341 (300) | 229 | 11,4 | 16,9 | 17,17 s | `43bb0ca` |
+| Basalt NVFP4 | 341 (300) | 229 | 11,4 | 16,9 | 17,17 s | `c7741d5` |
 | Tandem automatico | 347 (306) | 561 | 20,0 | 9,2 | 62,93 s | `9d6d8ca` |
 | Tandem con cache per frequenza | 330 (289) | 204 | 16,8 | 7,6 | 29,29 s | `d66f0c0` |
 
@@ -204,7 +247,7 @@ Ordine per miglior generazione osservata con ciascun profilo. Le cache, il campi
 | Tandem al risveglio | 145 | 53,4 | 43,2 | 16,84 s | `ad0c6f5` |
 | Magnitude con budget RAM 3 GiB, caricamento incluso | 231 | 23,6 | 37,0 | 62,73 s | `c475e9b` |
 | llama.cpp con ragionamento | 162 | 6,4 | 28,5 | 19,34 s | `f46c5bb` |
-| Basalt NVFP4 | 176 | 39,1 | 22,1 | 10,23 s | `43bb0ca` |
+| Basalt NVFP4 | 176 | 39,1 | 22,1 | 10,23 s | `c7741d5` |
 | Tandem senza caricamento su richiesta | 173 | 4,8 | 5,3 | 50,34 s | `d37e0d1` |
 | Tandem con cache per frequenza | 228 | 8,9 | 3,8 | 69,11 s | `d66f0c0` |
 | Tandem automatico | 151 | 7,1 | 3,6 | 53,96 s | `9d6d8ca` |
@@ -217,15 +260,15 @@ Nella chat diretta di llama.cpp da 45 token, 41 in cache, il modello ha generato
 
 | Motore | Input | Output | Lettura tok/s | Generazione tok/s | Primo token | Totale | Commit |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Basalt NVFP4, WSL standard | 131.072 | 144 | 1.864,8 | **21,3** | 71,85 s | 78,34 s | `43bb0ca` |
+| Basalt NVFP4, WSL standard | 131.072 | 144 | 1.864,8 | **21,3** | 71,85 s | 78,34 s | `c7741d5` |
 | Magnitude, WSL 10 GiB | 131.072 | 144 | 2.234,7 | 14,24 | 58,96 s | **68,98 s** | `788f30b` |
 | Magnitude, WSL standard | 131.072 | 144 | 2.261,9 | 10,30 | 58,88 s | 72,61 s | `c475e9b` |
 | Magnitude, WSL standard | 16.316 | 144 | 3.063,0 | 28,82 | 5,40 s | 10,34 s | `c475e9b` |
 | Magnitude, WSL 10 GiB, dopo le prove lunghe | 16.316 | 144 | 3.226,5 | 18,38 | 5,20 s | 12,99 s | `788f30b` |
-| Basalt NVFP4, WSL standard | 16.316 | 144 | 1.204,4 | 15,0 | 14,06 s | 22,14 s | `43bb0ca` |
+| Basalt NVFP4, WSL standard | 16.316 | 144 | 1.204,4 | 15,0 | 14,06 s | 22,14 s | `c7741d5` |
 | Magnitude, recupero di un codice | 16.316 | 17 | 3.534,2 | 30,6 | **4,90 s** | 5,42 s | `fa110a5` |
 | Tandem statico, recupero di un codice | 16.316 | 17 | 338,0 | **33,6** | 48,32 s | — | `0018dd4` |
-| Basalt NVFP4, recupero di un codice | 16.316 | 34 | 1.165,6 | 8,5 | 14,76 s | 18,20 s | `43bb0ca` |
+| Basalt NVFP4, recupero di un codice | 16.316 | 34 | 1.165,6 | 8,5 | 14,76 s | 18,20 s | `c7741d5` |
 
 A 16.316 token il test da 17 o 34 token di risposta cercava un codice, quello da 144 ne cercava tre. Tutte le righe riportate hanno recuperato i codici richiesti. Prima del test da 131.072 token riuscito, due configurazioni Magnitude si erano bloccate senza generare il primo token (`9849664`, `e46bb95`). La configurazione da 2,5 GiB si era fermata alla stima di memoria (`e2ea29b`).
 
@@ -237,11 +280,11 @@ A 16.316 token il test da 17 o 34 token di risposta cercava un codice, quello da
 
 ## Archivio locale delle configurazioni
 
-Le configurazioni iniziali sono state archiviate prima di eliminare i vecchi branch locali. Le nuove prove ripartono dai commit elencati in [MISURE.md](MISURE.md). I bundle contengono la cronologia Git, con Compose, README, verifiche e parametri di ciascuna prova. Sono nella cartella locale `.git` e non vengono trasferiti con un normale clone. I modelli e le credenziali rimangono separati.
+I quattro branch permanenti sono elencati in [ESPERIMENTI.md](ESPERIMENTI.md). Le singole prove sono raggiungibili per commit. Il bundle `prove-per-motore-20261222.bundle` preserva i nomi e i commit dei 13 branch di prova e di `main` prima dell'accorpamento. Il 22 dicembre 2026 la verifica ha confermato la corrispondenza di tutti i 14 riferimenti. I tre bundle precedenti, verificati nella stessa occasione, coprono le prime varianti. I bundle contengono la cronologia Git, con Compose, README, verifiche e parametri di ciascuna prova. Sono nella cartella locale `.git` e non vengono trasferiti con un normale clone. I modelli e le credenziali rimangono separati.
 
 | Configurazione | Commit | Bundle locale |
 |---|---|---|
-| Basalt con cache, entrambe le richieste | `43bb0ca` | `prove-concluse-262k.bundle` |
+| Basalt NVFP4 con cache del prompt, entrambe le richieste | `43bb0ca` | `prove-concluse-262k.bundle` |
 | Basalt senza cache del prompt | `57f6bb5` | `prove-concluse-262k.bundle` |
 | Tandem con batch limitato, WSL standard | `b39ae40` | `prove-concluse-262k.bundle` |
 | Tandem con batch limitato, WSL a 10 GiB | `a7ebfbf` | `prove-concluse-262k.bundle` |
@@ -249,12 +292,13 @@ Le configurazioni iniziali sono state archiviate prima di eliminare i vecchi bra
 | Tandem con batch automatico, Magnitude con memoria insufficiente | `2c30063`, `9961e15`, `c475e9b` | `prove-non-riuscite-262k.bundle` |
 | Prove precedenti di llama.cpp, Tandem e Magnitude | `a636019`, `f46c5bb`, `0018dd4`, `fa110a5` e altri | `prove-prima-di-262k.bundle` |
 
-Per consultare in PowerShell la configurazione Basalt archiviata, senza cambiare branch o toccare Docker, esegui dalla radice del repository i seguenti comandi. Il recupero da bundle locale aggiorna `FETCH_HEAD` senza ricreare il branch.
+Nell'archivio `prove-concluse-262k.bundle` il vecchio nome `prova/basalt-cache-262k` corrisponde alla cache del prompt (`43bb0ca`). Nel bundle di chiusura lo stesso nome identifica la successiva prova con persistenza su disco (`deb1be9`). Distingui sempre le varianti tramite il commit.
+
+Per controllare il backup e leggere le due configurazioni senza cambiare checkout né aggiornare Docker, usa PowerShell dalla radice del repository locale.
 
 ```powershell
-git bundle verify .git/prove-concluse-262k.bundle
-git bundle list-heads .git/prove-concluse-262k.bundle
-git fetch --no-tags .git/prove-concluse-262k.bundle refs/heads/prova/basalt-cache-262k
-git show FETCH_HEAD:README.md
-git show FETCH_HEAD:compose.yaml
+git bundle verify .git/prove-per-motore-20261222.bundle
+git bundle list-heads .git/prove-per-motore-20261222.bundle
+git show 43bb0ca:compose.yaml
+git show deb1be9:compose.yaml
 ```

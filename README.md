@@ -1,12 +1,14 @@
 # Qwen4 su RTX 5070 Ti con Magnitude
 
+La configurazione del ramo usa **3 GiB di budget RAM del motore**. Tutte le prove, compresi gli stalli, i limiti di memoria e il test storico con WSL a 10 GiB, sono nell’[indice Magnitude](ESPERIMENTI.md#magnitude).
+
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
 La serie di confronto usa il budget di 3 GiB per la RAM del motore e WSL standard per chat, coding, 16k e 128k. L’unico risultato positivo a 262k è storico e richiedeva WSL a 10 GiB. La chiave di Magnitude è separata e l’API ha un percorso dedicato.
 
 Questa prova in Docker usa [Magnitude 0.3.47](https://github.com/magnitudedev/magnitude/releases/tag/%40magnitudedev%2Fcli%400.3.47) e **Qwen4-35B-A3B Q2_K** di ggml-org. I tre GGUF sono gli stessi degli altri branch. Le prove usano solo testo, un client alla volta e una finestra di **262.144 token**.
 
-| Impostazione del client OpenAI | Valore su `prova/magnitude-q2k` |
+| Impostazione del client OpenAI | Valore su `motore/magnitude` |
 |---|---|
 | Base URL | `http://127.0.0.1:8080/inference/v1` |
 | Modello | `local:qwen4-35b-a3b-q2_k:3bce9f711bbd` |
@@ -19,7 +21,7 @@ Se il servizio è già disponibile, vai ai [profili](#profili-per-chat-e-coding-
 
 ## Quanto contesto regge con WSL alle impostazioni originali
 
-**128k riusciti, 262k falliti.** Il 21 dicembre 2026 su `prova/magnitude-q2k` Magnitude 0.3.47 ha usato Qwen4 Q2_K con finestra da 262.144, budget di 3 GiB RAM e 14 GiB VRAM. Docker ha imposto al servizio 6,5 GiB di RAM, fino a 1 GiB di swap e una quota di 8 CPU. WSL disponeva di 7,71 GiB. La GPU è la 5070 Ti da 16 GB. Le righe seguenti sono misure singole in sequenza sul modello caldo. Ogni input è stato letto per intero senza cache.
+**128k riusciti, 262k falliti.** Il 21 dicembre 2026 su `motore/magnitude` Magnitude 0.3.47 ha usato Qwen4 Q2_K con finestra da 262.144, budget di 3 GiB RAM e 14 GiB VRAM. Docker ha imposto al servizio 6,5 GiB di RAM, fino a 1 GiB di swap e una quota di 8 CPU. WSL disponeva di 7,71 GiB. La GPU è la 5070 Ti da 16 GB. Le righe seguenti sono misure singole in sequenza sul modello caldo. Ogni input è stato letto per intero senza cache.
 
 | Input effettivo | Output | Lettura tok/s | Generazione tok/s | TTFT | Testo visibile | Totale | Codici |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -49,11 +51,11 @@ Docker ha confermato il ritorno a circa 7,71 GiB nella VM. Servizio sano sul sol
 
 ## Un branch per ogni prova
 
-Prima di cambiare motore, pesi o parametri crea un nuovo branch da quello che vuoi confrontare, ad esempio `git switch -c prova/magnitude-variante`. Registra lì la configurazione, i risultati e i limiti. Cambiare solo la richiesta per verificare chat e coding sullo stesso server fa parte della stessa prova. `main` conserva la configurazione originaria e la ricerca sui motori. Git cambia i file, Docker applica la configurazione.
+Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](ESPERIMENTI.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
 
-- Per passare a Magnitude, salva le modifiche locali, usa `git switch prova/magnitude-q2k` e segui i passi sotto.
-- Per tornare a llama.cpp con ragionamento e limiti già impostati usa `git switch prova/llama-cpp-confronto-262k`, poi `docker compose up -d`. Il profilo originale è su `main`. Per Tandem con ripartizione fissa e sospensione c'è `prova/tandem-q2k-idle`.
-- Tornando a questi motori ripristina nel client `http://127.0.0.1:8080/v1`, modello `qwen4` e chiave di `api-key.txt`. I volumi sono esterni. Non cancellarli quando cambi motore.
+Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Il profilo di uso quotidiano si trova su `motore/basalt`, mentre `main` conserva il servizio originario con llama.cpp. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
+
+Su Magnitude usa solo il secret di prova dedicato. Al ritorno su Basalt ripristina nel client `http://127.0.0.1:8080/v1`, il modello `qwen4` e la chiave di `api-key.txt`.
 
 ## Profili per chat e coding agent
 
@@ -301,7 +303,7 @@ I [tempi di Magnitude](https://github.com/magnitudedev/magnitude/blob/174521b494
 
 Verificati HTTP 401 senza chiave, risposta autenticata, streaming fino a `[DONE]` e arresto con `finish_reason: length` a 8 token. Con `thinking_budget_tokens: 32` il modello ha sbagliato un calcolo risolto con il profilo chat. La risposta distingue ragionamento e testo finale, ma non espone un conteggio separato dei token di ragionamento. Non sono stati verificati con una risposta completa i massimi di 8.192 e 32.768.
 
-**Confronto.** Con gli stessi pesi e la stessa finestra, su `prova/llama-cpp-confronto-262k` la chat ha generato 28,5 tok/s e la correzione 44,1. Su `prova/tandem-q2k-statico` la chat ha generato 31,6–32,5 tok/s e la correzione 43,8–45,5. Su `prova/tandem-q2k-idle` abbiamo osservato 42,0 e 43,6 tok/s. Campionamento, stato delle cache e testi prodotti sono variabili. I singoli risultati non costituiscono medie.
+**Confronto.** Con gli stessi pesi e la stessa finestra, nella prova `f46c5bb` la chat ha generato 28,5 tok/s e la correzione 44,1. Su `0018dd4` la chat ha generato 31,6–32,5 tok/s e la correzione 43,8–45,5. Su `ad0c6f5` abbiamo osservato 42,0 e 43,6 tok/s. Campionamento, stato delle cache e testi prodotti sono variabili. I singoli risultati non costituiscono medie.
 
 Sul registro sintetico qui sotto, a server già caricato, Magnitude ha restituito il primo frammento di testo o ragionamento dopo **4,90 s** e la risposta visibile dopo 5,42 s. Tandem a ripartizione fissa ha impiegato 48,32 e 48,60 s. Entrambi hanno restituito il codice esatto. Il testo ripetitivo favorisce il riuso e non rappresenta una base di codice reale. Il recupero su questo esempio non misura la qualità su 262.144 token. Per ripetere la verifica del contenuto nella stessa sessione PowerShell usa i comandi seguenti. Per misurare il primo frammento serve lo streaming.
 
