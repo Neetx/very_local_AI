@@ -6,6 +6,8 @@ Il ramo `prova/basalt-q2k-conversione-262k` usa i tre GGUF di llama.cpp come sor
 
 **Sul PC di prova** il pack convertito e lo stato sintetico sono già pronti. La ripresa a 262k ha richiesto 26,850 s per cinque turni con 783 token di uscita. Il ciclo a caldo ha richiesto 19,085 s. Basalt ha usato circa 1 GiB di swap sul limite della VM standard. Per vedere i numeri per turno e le differenze di quantizzazione leggi il [confronto operativo](Q2_K.md#confronto-operativo-a-262k).
 
+La [replica del benchmark Tandem](TANDEM.md) ha raggiunto 111,72 tok/s su domande brevi a 8k e 100,41 a 16k. Usa pesi UD-Q4_K_XL con testa MTP. Per la scelta del servizio di coding a finestra piena usiamo i turni a 262k descritti sopra.
+
 ## Riprodurre il profilo
 
 Usa PowerShell 7.4 o successivo e Docker Desktop con WSL 2 e GPU NVIDIA. Esegui `git status --short --branch` e passa al ramo indicato con la cartella di lavoro pulita. Una nuova prova di configurazione richiede un ramo `prova/<motore>-<variante>` separato. Mantieni i pesi e la chiave locali. Git non cambia il server in esecuzione.
@@ -54,4 +56,4 @@ $headers=@{Authorization='Bearer '+(Get-Content -Raw -LiteralPath 'api-key.txt')
 (Invoke-RestMethod "$base/models" -Headers $headers -NoProxy -MaximumRedirection 0).data | Select-Object id,context_length
 ```
 
-Attendi `loaded=true` e controlla modello e contesto prima della prima generazione. Se il caricamento è rifiutato, non ridurre la finestra per ottenere un risultato. Arresta con `docker compose stop llm`. Per tornare al profilo dei GGUF originali, dopo aver salvato le modifiche usa `git switch prova/llama-cpp-cache-262k` e `docker compose up -d --no-build --pull never llm`.
+Attendi `loaded=true` e controlla che `/v1/models` riporti `qwen4` e `context_length` pari a **262.152**. Il valore include otto token riservati dal server. Restano **262.144 token utili** per messaggi formattati, ragionamento e risposta. Se il caricamento è rifiutato, non ridurre la finestra per ottenere un risultato. Arresta con `docker compose stop llm`. Per tornare al profilo dei GGUF originali, dopo aver salvato le modifiche usa `git switch prova/llama-cpp-cache-262k` e `docker compose up -d --no-build --pull never llm`.

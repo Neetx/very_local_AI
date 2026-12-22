@@ -8,6 +8,8 @@ Il prefisso ha richiesto circa 115 s per preparazione e salvataggio, contro 1.15
 
 Limiti da considerare prima dell’uso quotidiano. La conversione ha arrotondato 122 tensori, il container ha usato circa 1 GiB di swap e il test sintetico non stabilisce la qualità di una modifica al codice su un progetto reale. Per conservare i GGUF invariati e usare la build ufficiale, il riferimento rimane `prova/llama-cpp-cache-262k`. La configurazione di `main` resta invariata.
 
+La [replica dei 266 tok/s dichiarati da Tandem](TANDEM.md) con UD-Q4_K_XL e MTP ha dato **111,72 tok/s a 8k e 100,41 a 16k** sulle 200 domande W1. Sul testo W4 da circa 15.560 token il primo frammento a 16k ha richiesto 13,63 s di mediana. Queste prove sono escluse dalla classifica di coding a 262k.
+
 ## Confronto a pesi invariati
 
 [Q2_K.md](Q2_K.md) confronta llama.cpp b13559 e Tandem 0.7.3 statico sui tre GGUF di ggml-org con SHA-256 identici. Cinque turni dopo ripristino in **26,763 s con llama.cpp e 58,223 s con Tandem**. Ultimo turno da 262.000 token di ingresso e 144 di uscita a 41,59 e 25,15 tok/s. Primo prefill da 260.768 token a 225,81 e 262,77 tok/s. Il caso Basalt NVFP4 qui sotto e le altre combinazioni di pesi misurano il profilo completo. La loro differenza non è attribuibile al solo motore.
