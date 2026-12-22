@@ -15,7 +15,8 @@ services:
     security_opt: [no-new-privileges:true]
     pids_limit: 2048
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8080:8080" # API OpenAI
+      - "127.0.0.1:8081:8081" # Chat e console Basalt
     volumes:
       - weights:/models:ro
       - state:/state
@@ -35,13 +36,13 @@ services:
       retries: 4
 
     # 262.144 token utili più gli 8 riservati dal server.
-    # L'interfaccia web resta sul loopback interno del container.
+    # I due listener condividono il secret. Docker li pubblica solo sul loopback del PC.
     # La soglia ordinaria supera la finestra. Solo per preparare il
     # prefisso sintetico si imposta BASALT_KV_WRITE_FROM=260760.
     command: >-
       /models/pack/Qwen4-35B-A3B-Q2_K-compat.basalt --alias qwen4
       --host 0.0.0.0 --port 8080 --api-key-file /run/secrets/api_key
-      --web-host 127.0.0.1 --web-port 8081 --health-loading 503
+      --web-host 0.0.0.0 --web-port 8081 --health-loading 503
       --max-context 262152 --max-running 1 --vision off
       --kv int8 --kv-pool full --ple-io direct --ple-row-cache 32768
       --prefill auto:8192 --stall-seconds 300

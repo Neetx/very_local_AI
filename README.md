@@ -4,15 +4,26 @@
 
 | Impostazione del client OpenAI | Valore |
 |---|---|
-| URL di base | `http://127.0.0.1:8080/v1` |
+| Chat web | [Apri Basalt su questo PC](http://127.0.0.1:8081/) |
+| URL di base dell'API | `http://127.0.0.1:8080/v1` |
 | Modello | `qwen4` |
 | Chiave | Contenuto del file locale `api-key.txt`, escluso da Git |
 | Profili | [Chat](chat.json) e [coding agent](coding-agent.json) |
 | Capacità | Una richiesta alla volta, 262.144 token complessivi tra input formattato, ragionamento e risposta |
 
+## Chat dal browser
+
+1. Sul PC che esegue Docker apri **[http://127.0.0.1:8081/](http://127.0.0.1:8081/)**.
+2. Nella schermata di sblocco incolla in **Chiave API** il contenuto di `api-key.txt` nella radice del repository. Usa il solo valore, senza il prefisso `Bearer`, poi premi **Invio**. È la stessa chiave dei client OpenAI.
+3. Seleziona **Chat** nella barra superiore. Lascia **Salty disattivo** per parlare direttamente con Qwen4 senza strumenti. Scrivi il messaggio e premi **Invio**. Per ricominciare usa **Nuova chat**.
+
+La [console integrata di Basalt](https://github.com/jesdga95/basalt/blob/v0.10.0/docs/console.md#the-top-bar) include anche metriche, log e controlli del modello. Chi possiede la chiave può accedere anche a queste funzioni. La chiave resta nella sessione della scheda e non va inserita nell'URL. Chiudi la scheda quando hai finito.
+
+La pagina di sblocco e il controllo di salute sono raggiungibili senza autenticazione. Dati della console e generazione richiedono la chiave. Docker pubblica entrambe le porte solo su `127.0.0.1`. Basalt usa la porta 8081 per il browser e la 8080 per l'API. Un 404 aprendo la radice della 8080 è previsto. Per controllare il servizio apri [lo stato dell'API](http://127.0.0.1:8080/health).
+
 ## Avvio con il PC già preparato
 
-Dalla radice del repository, con Docker Desktop attivo e il pack già verificato, usa PowerShell. Se il servizio è già sano puoi limitarti a controllare lo stato con `docker compose ps`.
+Dalla radice del repository, con Docker Desktop attivo e il pack già verificato, usa PowerShell. Se il servizio è già sano e pubblica entrambe le porte locali, basta controllare lo stato con `docker compose ps`. Se vedi solo la porta 8080, applica il nuovo Compose con il comando di avvio qui sotto a richieste concluse.
 
 ```powershell
 git status --short --branch
@@ -48,7 +59,7 @@ docker compose config --images
 
 ## Volume di stato e servizio
 
-Il servizio ha una sola porta pubblicata, `http://127.0.0.1:8080/v1`, modello `qwen4`. La UI resta interna. Mantieni un solo client. Basalt riserva 8 token e riceve `--max-context 262152`. Usiamo `--kv int8`, la modalità a otto bit del server. Ha una rappresentazione diversa da `q8_0` di llama.cpp. Il pack non include teste ausiliarie. `--spec 0` e `--suffix-draft 0` disabilitano la speculazione. I profili [chat](chat.json) e [coding agent](coding-agent.json) mantengono i loro budget ordinari. Per i cinque turni valgono i limiti ridotti di [CACHE.md](CACHE.md#turni-di-coding).
+La chat e l'API usano lo stesso servizio `llm` e lo stesso modello `qwen4`. Mantieni una sola richiesta alla volta. Basalt riserva 8 token e riceve `--max-context 262152`. Usiamo `--kv int8`, la modalità a otto bit del server. Ha una rappresentazione diversa da `q8_0` di llama.cpp. Il pack non include teste ausiliarie. `--spec 0` e `--suffix-draft 0` disabilitano la speculazione. I profili [chat](chat.json) e [coding agent](coding-agent.json) mantengono i loro budget ordinari. Per i cinque turni valgono i limiti ridotti di [CACHE.md](CACHE.md#turni-di-coding).
 
 Al primo avvio crea un volume separato. Se è già presente, il blocco seguente ne verifica solo il proprietario e i permessi. Le directory di stato non vanno scambiate tra pack.
 
@@ -90,3 +101,14 @@ Attendi `loaded=true` e controlla che `/v1/models` riporti `qwen4` e `context_le
 ## Nuove prove
 
 Prima di una nuova variante controlla `git status --short --branch` e crea un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, dati e limiti. Alla chiusura conserva le revisioni nel branch del motore come indicato nell’[indice](ESPERIMENTI.md#chiusura-delle-prove). Per cambiare il profilo predefinito su `main` serve una decisione esplicita. Git non cambia il server in esecuzione.
+
+## Verifica della chat web
+
+Il 22 dicembre 2026 la prova in Edge con sessione temporanea ha confermato lo sblocco con il secret esistente, una risposta aritmetica corretta visibile in Chat e la richiesta della chiave in una nuova scheda indipendente. Il server ha registrato una richiesta con 44 token di input e 38 generati. Nessuno strumento attivo. I dati della console e l'elenco dei modelli hanno restituito HTTP 401 sia senza chiave sia con una chiave errata, HTTP 200 con la chiave configurata. Una POST di chat anonima ha restituito 401.
+
+Per controllare la pubblicazione locale usa PowerShell. Le due righe devono indicare rispettivamente `127.0.0.1:8080` e `127.0.0.1:8081`.
+
+```powershell
+docker compose port llm 8080
+docker compose port llm 8081
+```

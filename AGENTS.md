@@ -27,7 +27,7 @@
 
 ## Sicurezza
 
-- Solo binding locale, autenticazione con Docker secret, UID non privilegiato, root e pesi in sola lettura. Non esporre UI amministrative. Evita download automatici del server, strumenti attivi, shell e MCP. Non eseguire le azioni generate.
+- Solo binding locale, autenticazione con Docker secret, UID non privilegiato, root e pesi in sola lettura. Su `main` e `motore/basalt` la console web nativa con chat e controlli del modello è autorizzata solo su `127.0.0.1:8081`, con lo stesso `--api-key-file` dell'API su `127.0.0.1:8080`. Mantieni i due binding Docker espliciti su loopback, senza wildcard sull'host né CORS aperto. Non esporre altre UI amministrative. Evita download automatici del server, strumenti attivi, shell e MCP. Non eseguire le azioni generate.
 - Non stampare o versionare chiavi, configurazioni private, log, dump, prompt privati, risposte integrali, ragionamento o pesi. Non eliminare né sovrascrivere copie in `models` o volumi. Mantieni i nomi dei volumi separati tra le prove e un contesto di build che escluda i dati.
 - Usa il pack locale Q2_K compatibile nel volume `qwen4-basalt-q2k-compat-a4cfc94f`. Rigeneralo solo da un volume vuoto e tramite [CONVERSIONE.md](CONVERSIONE.md). Escludi MTP e vision. Controlla tutti i tensori con `--verify`, senza saltare i confronti. Nessun altro modello da scaricare. Verifica la firma Minisign del manifest di release, la corrispondenza di commit e hash Linux x64, la base CUDA, uv e il lockfile. Basalt riserva otto token interni. Mantieni `--max-context 262152` per renderne utilizzabili 262.144.
 - Verifica upstream Qwen, modello derivato, eventuale calibrazione, metadati LFS e tutti gli hash prima del caricamento. I digest verificano l'identità dei file pubblicati, non certificano la conversione. Se una verifica fallisce fermati indicando il file. Chiedi prima di adottare altri fork, motori o pesi.
@@ -38,3 +38,8 @@
 2. Verifica `docker compose ps`, `/health`, `/v1/models` autenticato e che la stessa POST a `/v1/chat/completions` senza chiave restituisca 401. Le prove di generazione devono usare solo il contesto richiesto. Non sostituire una richiesta lunga fallita con una breve.
 3. Controlla pressione su Windows e WSL, swap, GPU, `memory.events` del servizio. Ferma il solo servizio se la VM entra in stallo. Distingui sempre avvio, dimensione configurata e prova riuscita. Riporta token letti davvero, cache, velocità di lettura e generazione, primo frammento, primo testo, tempo totale e recupero dei tre codici. Registra eventuali errori o prove incomplete.
 4. Se la prova non funziona, salva configurazione e risultati nel ramo della prova e torna a un servizio funzionante. Ripristina WSL dopo ogni collaudo temporaneo. Verifica nuovamente servizio, branch e URL. La prova storica Magnitude (`788f30b`) usava la VM maggiorata e un contratto API differente.
+
+## Verifica della console locale
+
+- Controlla entrambe le pubblicazioni Docker e gli indirizzi in ascolto su Windows. L'ascolto su `0.0.0.0` è interno al container. La pagina di sblocco su 8081 è pubblica sul solo PC. Senza chiave o con chiave errata, `/api/monitor` sulla 8081 e `/v1/models` sulla 8080 devono dare 401.
+- Usa il secret locale in una sessione isolata del browser senza mostrarlo, copiarlo in URL, inserirlo nella riga di comando o salvarlo in file di prova. Verifica una chat sintetica con Salty disattivato. Non azionare i controlli di gestione. Evita richieste preliminari durante le misure di ripristino.
