@@ -1,6 +1,6 @@
 # Qwen4 with Tandem at 262k
 
-Serve **Qwen4-35B-A3B** through a local OpenAI-compatible API. On `motore/tandem`, tandem.cpp 0.7.3 uses the same Q2_K files as llama.cpp, a `q8_0` KV cache and one **262,144-token** slot. Experts in the first 17 layers run on the CPU. Speculative decoding and the web UI are off. See the [earlier Q4 and MTP tests](EXPERIMENTS.md#tandem).
+Serve **Qwen4-35B-A3B** through a local OpenAI-compatible API. On `engine/tandem`, tandem.cpp 0.7.3 uses the same Q2_K files as llama.cpp, a `q8_0` KV cache and one **262,144-token** slot. Experts in the first 17 layers run on the CPU. Speculative decoding and the web UI are off. See the [earlier Q4 and MTP tests](EXPERIMENTS.md#tandem).
 
 [Linux and Windows setup](#installation) · [API checks](#api-checks) · [Benchmarks](EXPERIMENTS.md) · [Agent instructions](AGENTS.md)
 

@@ -1,6 +1,6 @@
 # Agent instructions
 
-The default profile on `main` and `motore/basalt` uses Basalt with converted Q2_K weights and a **NVFP4 KV cache**. The Windows reference machine has 16 GB of RAM, a 16 GB RTX 5070 Ti and Docker Desktop with WSL 2. Serve one request at a time with 262,144 usable tokens. Obtain permission before changing WSL memory settings or the host system.
+The default profile on `main` and `engine/basalt` uses Basalt with converted Q2_K weights and a **NVFP4 KV cache**. The Windows reference machine has 16 GB of RAM, a 16 GB RTX 5070 Ti and Docker Desktop with WSL 2. Serve one request at a time with 262,144 usable tokens. Obtain permission before changing WSL memory settings or the host system.
 
 ## Branches and documentation
 
