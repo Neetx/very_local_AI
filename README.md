@@ -42,6 +42,8 @@ Per l'uso quotidiano lascia `BASALT_KV_WRITE_FROM` e `BASALT_Q2K_KV_VOLUME` non 
 
 Con RTX 5070 Ti da 16 GB e 16 GB di RAM i cinque turni di coding hanno richiesto 26,850 s con ripristino e 19,085 s a caldo. Per i limiti delle prove sintetiche, l'uso dello swap e le trasformazioni dei pesi leggi [la scelta del profilo](EXPERIMENTS.md#scelta-attuale-per-il-coding-a-262k) e il [confronto Q2_K](EXPERIMENTS.md#confronto-operativo-a-262k).
 
+Il [confronto fra cache KV INT8 e NVFP4](EXPERIMENTS.md#confronto-diretto-fra-kv-int8-e-nvfp4) usa gli stessi pesi Q2_K a 262k. NVFP4 ha accelerato i cicli di coding a caldo. INT8 resta il profilo predefinito. Consulta i controlli di correttezza e i limiti prima di scegliere la variante.
+
 [Indice delle prove](EXPERIMENTS.md#revisioni-per-motore) · [Misure di I/O](EXPERIMENTS.md#letture-e-scritture-su-disco) · [Cache persistente](EXPERIMENTS.md#cache-persistente-e-coding) · [Benchmark di Tandem](EXPERIMENTS.md#replica-del-benchmark-tandem)
 
 ## Prima installazione
