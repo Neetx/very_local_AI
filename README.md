@@ -1,6 +1,8 @@
 # Qwen4 sulla RTX 5070 Ti
 
-**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md) · [Replica Tandem a 8k e 16k](TANDEM.md)
+
+**Per il coding a 262.144 token su questo PC consigliamo Basalt 0.10.0 con il pack Q2_K convertito**, nel branch `prova/basalt-q2k-conversione-262k`. La [decisione e i limiti](RISULTATI.md#scelta-attuale-per-il-coding-a-262k) spiegano tempi, qualità da verificare e differenze rispetto ai GGUF originali. Il servizio configurato qui su `main` resta llama.cpp.
 
 Le tabelle riportano tempi al primo token e al primo testo, velocità di lettura e generazione, tempo totale e uso della cache. Il ramo di riferimento mantiene il servizio base. Per ripetere il test di llama.cpp con ragionamento e profili usa `git switch prova/llama-cpp-confronto-262k`.
 
