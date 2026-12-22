@@ -1,42 +1,70 @@
 services:
   llm:
-    # llama.cpp b13559, CUDA 12.8.1. Il digest fissa l'immagine.
-    image: ghcr.io/ggml-org/llama.cpp:server-cuda-b13559@sha256:8ea427ae20c168110d9c6cbbcb0bc9f0d4578ca9223d402906aa1910103e69e5
+    build: .
+    image: local-ai/basalt:0.10.0-a4cfc94f
+    pull_policy: never
+    platform: linux/amd64
     gpus: all
+    # Spazio per Docker nella VM WSL standard da 7,71 GiB.
+    mem_limit: 6656m
+    memswap_limit: 7680m
+    stop_grace_period: 90s
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 2048
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
       - weights:/models:ro
+      - state:/state
     secrets:
       - api_key
-    user: "1000:1000"
-    read_only: true
     tmpfs:
+      - /data:rw,nosuid,nodev,size=128m,uid=1000,gid=1000,mode=0700
       - /tmp:rw,nosuid,nodev,size=256m,mode=1777
-    environment:
-      HOME: /tmp
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    dns: ["127.0.0.1"]
+    logging:
+      driver: "none"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 6s
+      start_period: 180s
+      retries: 4
 
-    # llama-server rileva le altre due parti. Solo la porta Windows è su loopback.
+    # 262.144 token utili più gli 8 riservati dal server.
+    # L'interfaccia web resta sul loopback interno del container.
+    # La soglia ordinaria supera la finestra. Solo per preparare il
+    # prefisso sintetico si imposta BASALT_KV_WRITE_FROM=260760.
     command: >-
-      --model /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
-      --alias qwen4
-      --host 0.0.0.0 --port 8080
-      --api-key-file /run/secrets/api_key
-      --offline --cors-origins localhost --no-ui --no-slots
-      --parallel 1 --ctx-size 262144
-      --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0
-      --load-mode mmap --lazy-mode on
-      --fit on --fit-target 1024
-      --cache-ram 0 --ctx-checkpoints 2
-      --batch-size 512 --ubatch-size 128
-      --threads 6
+      /models/pack/Qwen4-35B-A3B-Q2_K-compat.basalt --alias qwen4
+      --host 0.0.0.0 --port 8080 --api-key-file /run/secrets/api_key
+      --web-host 127.0.0.1 --web-port 8081 --health-loading 503
+      --max-context 262152 --max-running 1 --vision off
+      --kv int8 --kv-pool full --ple-io direct --ple-row-cache 32768
+      --prefill auto:8192 --stall-seconds 300
+      --prompt-cache 2 --prompt-cache-every 0 --suffix-draft 0 --spec 0
+      --conversation-cache-mib 0 --conversation-cache-min-free-mib 2560
+      --conversation-cache-dir /state/conversations
+      --conversation-cache-disk-mib 8192 --conversation-cache-disk-queue-mib 3072
+      --conversation-cache-disk-min-tokens ${BASALT_KV_WRITE_FROM:-262153}
+      --conversation-idle-seconds 15
+      --reasoning-effort low --reasoning-budget-tokens 2048
+      --totals-file none
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
+  state:
+    name: ${BASALT_Q2K_KV_VOLUME:-qwen4-basalt-kv-q2k-a4cfc94f}
+    external: true
   weights:
-    name: qwen4-models
+    name: qwen4-basalt-q2k-compat-a4cfc94f
     external: true
 
 secrets:

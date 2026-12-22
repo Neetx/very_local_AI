@@ -2,27 +2,39 @@
 
 ## Organizzazione degli esperimenti
 
-- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Il profilo predefinito di `main` è Basalt Q2_K convertito con 262.144 token utili. Mantieni un branch permanente per motore, incluso `motore/basalt`. La versione precedente di `main` con llama.cpp è nel commit `bff8a97`. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
 - Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
 - Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
-- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `main` con Basalt e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
-## Contratto del servizio
+## Profilo attuale
 
-- Mantieni un solo servizio Compose (`llm`), la GPU NVIDIA, il modello `qwen4` e la base URL `http://127.0.0.1:8080/v1`. La macchina di riferimento ha 16 GB di VRAM e 16 GB di RAM. Parti da un solo slot, 262.144 token totali e solo testo.
-- `compose.yaml` contiene la configurazione effettiva. `README.md` deve permettere di riprodurla a mano da PowerShell. Mantieni comandi Docker standard. Non introdurre script di avvio, installatori personalizzati, proxy o wrapper.
-- Su Windows usa Docker Desktop con WSL 2 e container Linux. Se il backend segnala `WslVirtualMachinePlatformNotEnabled` dopo l'installazione di WSL, controlla il riavvio pendente. Lascia all'utente riavvio e accettazione dei contratti.
+- Su `main` e `motore/basalt` usa il pack Q2_K convertito per Basalt. Leggi la [motivazione](RISULTATI.md#scelta-attuale-per-il-coding-a-262k). Mantieni separati i benchmark diagnostici a contesto ridotto. Al termine di una prova temporanea ripristina questo servizio salvo diverse istruzioni dell’utente.
 
-## Sicurezza e dati locali
+- La macchina di riferimento è Windows 11 con RTX 5070 Ti da 16 GB, Ryzen 5 3600 e 16 GB di RAM. Mantieni Docker Desktop con WSL 2 e container Linux. Non modificare la memoria di WSL o il sistema host senza autorizzazione. L'eventuale aumento a 10 GiB per queste prove è temporaneo.
+- Mantieni lo slot con 262.144 token utili per tutti i test, anche con input brevi. Un ramo `prova/<motore>-<variante>-262k` per ogni configurazione nuova. Prima usa `git status --short --branch`. Modifica il profilo predefinito di `main` solo su richiesta esplicita. Se è richiesto un confronto, allinea i risultati in [RISULTATI.md](RISULTATI.md) anche su `main`. Conserva i branch finché l’utente non ne richiede la rimozione. Un cambio di branch non cambia il server in esecuzione.
+- Un servizio `llm`, uno slot di testo, GPU NVIDIA, alias `qwen4`, API OpenAI `http://127.0.0.1:8080/v1`. Mantieni in [compose.yaml](compose.yaml) la configurazione reale, in [Dockerfile](Dockerfile) la build e nel [README](README.md) i comandi PowerShell e Docker riproducibili senza wrapper. Mantieni [chat.json](chat.json) e [coding-agent.json](coding-agent.json) coerenti con il motore.
+- Ripeti i test brevi con i prompt invariati. Per i registri a tre codici usa 16.316, 131.072 e 262.000 token di input. Tieni distinto il registro con un solo codice, che usa il profilo chat. Per il coding simula solo il risultato di `read_file` indicato nel README. Verifica il riuso nel turno di correzione.
+- La chat usa reasoning low con budget 2.048 e uscita totale 8.192. Il coding usa high con budget 8.192 e uscita totale 32.768. I budget sono inclusi nell'uscita. Il test di saturazione usa invece 262.000 token di ingresso formattato e fino a 144 di uscita, low e 48 richiesti per il ragionamento. Registra il conteggio effettivo perché Basalt può superare il budget durante la chiusura del ragionamento.
 
-- Conserva il binding a `127.0.0.1`, l'autenticazione tramite secret, l'utente senza privilegi, il filesystem e il volume dei pesi in sola lettura. Non attivare strumenti, MCP, accesso alla shell o download automatici del server.
-- Non stampare o versionare `api-key.txt`, richieste private, dump, log, GGUF o credenziali. Il volume esterno `qwen4-models` e la cartella `models` possono contenere copie da 26 GiB. Non sovrascriverle o cancellarle per risolvere un errore di avvio.
-- Per gli aggiornamenti controlla il repository di origine Qwen, `.src_sha`, conversione di ggml-org, calibrazione e hash LFS dei tre file. Per il server controlla tag, digest dell'indice GHCR, piattaforma `linux/amd64`, commit e provenienza della build ufficiale. Chiedi prima di adottare fork, pesi derivati da fonti diverse o motori sperimentali.
-- Mantieni allineati revisione del download, [SHA256SUMS](SHA256SUMS), primo file GGUF e documentazione. A un controllo fallito interrompi l'avvio e segnala il file interessato.
+## Persistenza a 262k
 
-## Verifiche prima della consegna
+- `motore/basalt` parte da `0b98ff2`. Per il confronto con llama.cpp usa la sequenza di cinque turni in [CACHE.md](CACHE.md) con i budget ridotti per ciascun turno, ragionamento high e temperatura zero. I profili JSON ordinari non cambiano. Le misure brevi sono storiche.
+- Lo stato risiede sul volume esterno `qwen4-basalt-kv-q2k-a4cfc94f` nella directory `/state/conversations`, UID 1000 e modo 0700. Per una nuova preparazione usa un altro volume vuoto. Mai sovrascrivere o importare dati da altri test.
+- Consenti nuove scritture solo nella preparazione sintetica con `BASALT_KV_WRITE_FROM=260760`, un solo client e un solo token di uscita raw. Non usare zero come limite. Prima delle chat togli la variabile e ricrea il container. Conferma la soglia 262153 superiore al contesto e il contatore di scritture invariato. La directory resta scrivibile e i token possono rivelare il testo.
+- Attendi `loaded=true`. Conferma il cambio di container. Prima della prima chat evita altre generazioni. Confronta le metriche Prometheus per letture da disco, token recuperati e tempi con i contatori della richiesta. Il tempo interno di ripristino è già incluso nel primo turno. Annota distintamente tempi di preparazione, salvataggio, ripresa, uso di memoria e controlli funzionali. Dopo la prova verifica che servizio e branch corrispondano.
+- Documenta la prova in [Q2_K.md](Q2_K.md) separatamente dai due motori che leggono i GGUF originali. Mantieni sincronizzati [CACHE.md](CACHE.md) e [RISULTATI.md](RISULTATI.md) per il confronto. Tieni separate le varianti sperimentali finché non vengono scelte per `main`.
 
-1. Esegui `docker compose config --quiet`, `docker compose config --images` e `git diff --check`. Controlla `git status --short`. Verifica gli argomenti contro la revisione fissata di llama.cpp.
-2. Con il motore attivo segui il [README](README.md) per controllare GPU e SHA-256 nel volume. Se i file sono già stati scaricati su Windows usa l'opzione A. Evita un secondo download.
-3. Controlla `docker compose ps`, `/health`, `/v1/models` e una risposta di `/v1/chat/completions` con autenticazione. Verifica che la stessa POST senza chiave riceva HTTP 401. Nei log controlla offload CUDA e dimensione dello slot.
-4. Distingui sempre validazione statica, avvio, risposta breve e prova con contesto quasi pieno. Per le misure riporta versione, quantizzazione, token effettivi di input e output, velocità del prompt e velocità di generazione. Se il motore è fermo, indica il blocco e le verifiche ancora da fare.
+## Sicurezza
+
+- Solo binding locale, autenticazione con Docker secret, UID non privilegiato, root e pesi in sola lettura. Non esporre UI amministrative. Evita download automatici del server, strumenti attivi, shell e MCP. Non eseguire le azioni generate.
+- Non stampare o versionare chiavi, configurazioni private, log, dump, prompt privati, risposte integrali, ragionamento o pesi. Non eliminare né sovrascrivere copie in `models` o volumi. Mantieni i nomi dei volumi separati tra le prove e un contesto di build che escluda i dati.
+- Usa il pack locale Q2_K compatibile nel volume `qwen4-basalt-q2k-compat-a4cfc94f`. Rigeneralo solo da un volume vuoto e tramite [CONVERSIONE.md](CONVERSIONE.md). Escludi MTP e vision. Controlla tutti i tensori con `--verify`, senza saltare i confronti. Nessun altro modello da scaricare. Verifica la firma Minisign del manifest di release, la corrispondenza di commit e hash Linux x64, la base CUDA, uv e il lockfile. Basalt riserva otto token interni. Mantieni `--max-context 262152` per renderne utilizzabili 262.144.
+- Verifica upstream Qwen, modello derivato, eventuale calibrazione, metadati LFS e tutti gli hash prima del caricamento. I digest verificano l'identità dei file pubblicati, non certificano la conversione. Se una verifica fallisce fermati indicando il file. Chiedi prima di adottare altri fork, motori o pesi.
+
+## Controlli
+
+1. Esegui `docker compose config --quiet`, `docker compose config --images`, `git diff --check` e `git status --short --branch`. Controlla GPU, CLI, revisione dell'immagine, [SHA256SUMS](SHA256SUMS) nel volume e che il contesto effettivo sia quello richiesto.
+2. Verifica `docker compose ps`, `/health`, `/v1/models` autenticato e che la stessa POST a `/v1/chat/completions` senza chiave restituisca 401. Le prove di generazione devono usare solo il contesto richiesto. Non sostituire una richiesta lunga fallita con una breve.
+3. Controlla pressione su Windows e WSL, swap, GPU, `memory.events` del servizio. Ferma il solo servizio se la VM entra in stallo. Distingui sempre avvio, dimensione configurata e prova riuscita. Riporta token letti davvero, cache, velocità di lettura e generazione, primo frammento, primo testo, tempo totale e recupero dei tre codici. Registra eventuali errori o prove incomplete.
+4. Se la prova non funziona, salva configurazione e risultati nel ramo della prova e torna a un servizio funzionante. Ripristina WSL dopo ogni collaudo temporaneo. Verifica nuovamente servizio, branch e URL. La prova storica Magnitude (`788f30b`) usava la VM maggiorata e un contratto API differente.

@@ -4,11 +4,11 @@
 
 ## Scelta attuale per il coding a 262k
 
-**Basalt 0.10.0 con il pack locale ottenuto dai GGUF Q2_K** è il profilo consigliato su questa RTX 5070 Ti con 16 GB di RAM. Configurazione e istruzioni nel branch `motore/basalt`. La scelta privilegia la prima lettura del contesto, la rapidità dei turni successivi e la generazione a finestra piena.
+**Basalt 0.10.0 con il pack locale ottenuto dai GGUF Q2_K** è il profilo consigliato su questa RTX 5070 Ti con 16 GB di RAM. È il profilo predefinito di `main` e quello del branch `motore/basalt`. La scelta privilegia la prima lettura del contesto, la rapidità dei turni successivi e la generazione a finestra piena.
 
 Il prefisso ha richiesto circa 115 s per preparazione e salvataggio, contro 1.159 s con llama.cpp. Per i cinque turni a caldo abbiamo misurato 19,085 s contro 22,958 s. Nella ripresa dopo ricreazione la differenza di appena 87 ms è inconcludente. Le risposte avevano lunghezze diverse. La [prova dettagliata](Q2_K.md#confronto-operativo-a-262k) separa il pack convertito dai due motori che leggono direttamente i GGUF.
 
-Limiti da considerare prima dell’uso quotidiano. La conversione ha arrotondato 122 tensori, il container ha usato circa 1 GiB di swap e il test sintetico non stabilisce la qualità di una modifica al codice su un progetto reale. Per conservare i GGUF invariati e usare la build ufficiale, il riferimento rimane `motore/llama-cpp`. La configurazione di `main` resta invariata.
+Limiti da considerare prima dell’uso quotidiano. La conversione ha arrotondato 122 tensori, il container ha usato circa 1 GiB di swap e il test sintetico non stabilisce la qualità di una modifica al codice su un progetto reale. Per conservare i GGUF invariati e usare la build ufficiale, il riferimento rimane `motore/llama-cpp`. Il precedente profilo base di `main` con llama.cpp è nel commit `bff8a97`.
 
 La [replica dei 266 tok/s dichiarati da Tandem](TANDEM.md) con UD-Q4_K_XL e MTP ha dato **111,72 tok/s a 8k e 100,41 a 16k** sulle 200 domande W1. Sul testo W4 da circa 15.560 token il primo frammento a 16k ha richiesto 13,63 s di mediana. Queste prove sono escluse dalla classifica di coding a 262k.
 
@@ -185,7 +185,7 @@ Le velocità sono quelle dichiarate dai motori. I tempi sono misurati dal client
 - **Basalt 0.10.0** con pack NVFP4 da 34,38 GB, KV NVFP4 e `--max-context 262152` per lasciare otto token al server. Con `--prompt-cache 2 --prompt-cache-every 0` il motore ha conservato lo stato nel passaggio dal ragionamento alla risposta. Il totale della prima richiesta è sceso da 341,81 a 158,05 s (−53,8%). Cambiando una parola alla fine del prompt, il motore ha elaborato di nuovo tutti i 262.000 token. Il picco di 20,9 tok/s resta una singola osservazione. Il container ha raggiunto 1 GiB di swap. La GPU teneva in cache 5.580 esperti su 10.240.
 - **Tandem 0.7.3** con Unsloth UD-Q4_K_XL e testa separata `mtp-Qwen4-35B-A3B-Q8_0.gguf` (38,25 GB complessivi). Il batch automatico ha esaurito la memoria con entrambi i limiti WSL. Batch 8.192, microbatch 2.048 e lettura per strato hanno consentito di completare il test. Il motore ha accettato 80 proposte MTP su 124 in entrambe le misure. Aumentare la RAM di WSL ha fatto risparmiare solo 0,34 s in questa coppia di prove.
 - **Magnitude 0.3.47** con ggml-org Q2_K da 27,9 GB. Con WSL standard il servizio ha esaurito la memoria dopo 41,05 s senza produrre il primo token. A 10 GiB ha completato il test, con un campione di appena 246 MiB liberi su Windows. La prova usava un percorso API dedicato `/inference/v1` e una chiave separata.
-- **llama.cpp b13559** con ggml-org Q2_K usa il profilo `f46c5bb`. Rispetto al servizio base di `main` include il template Jinja e parametri espliciti del ragionamento e del campionamento. I risultati della nuova serie sono riportati sopra.
+- **llama.cpp b13559** con ggml-org Q2_K usa il profilo `f46c5bb`. Rispetto al servizio base di `bff8a97` include il template Jinja e parametri espliciti del ragionamento e del campionamento. I risultati della nuova serie sono riportati sopra.
 
 ## Limiti per il coding agent
 
