@@ -1,7 +1,28 @@
+# Chiavi, file di ambiente e copie locali
+.env
+.env.*
+*.env
+api-key*.txt*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.keytab
+secrets/
+secrets.json
+credentials.json
+id_rsa
+id_ed25519
+
+# Pesi, stati di conversazione e dati di esecuzione
 /models/
 *.gguf
-/.env
-/.env.*
-/api-key.txt
-*.log
 *.basalt
+*.safetensors
+/state/
+*.log
+*.bundle
+*.har
+*.dmp
