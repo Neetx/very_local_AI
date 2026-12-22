@@ -1,12 +1,14 @@
 # Tandem con gli stessi GGUF Q2_K di llama.cpp a 262k
 
-In radice trovi **Q2_K statico con cache persistente a 262k**. L’[indice Tandem](ESPERIMENTI.md#tandem) conserva anche la variante Q4 con MTP a 262k (`6dbfa95`), i profili automatici e i test a contesto ridotto. Vedi la [replica dei 266 tok/s](TANDEM.md) e le [letture degli esperti](IO.md#tandem).
+[Esperimenti](EXPERIMENTS.md) · [Istruzioni per gli agenti](AGENTS.md) · [File privati](#file-da-mantenere-privati)
 
-**[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
+In radice trovi **Q2_K statico con cache persistente a 262k**. L’[indice Tandem](EXPERIMENTS.md#tandem) conserva anche la variante Q4 con MTP a 262k (`6dbfa95`), i profili automatici e i test a contesto ridotto. Vedi la [replica dei 266 tok/s](EXPERIMENTS.md#replica-del-benchmark-tandem) e le [letture degli esperti](EXPERIMENTS.md#letture-di-tandem).
 
-[Confronto a pesi identici](Q2_K.md) · [Procedura per i cinque turni](CACHE.md#preparare-la-sessione)
+**[Confronto dei cinque profili](EXPERIMENTS.md#risultati-a-confronto)** · [Comandi e metodo di misura](EXPERIMENTS.md#metodo-di-misura)
 
-Il ramo parte da `9b85823` e aggiunge persistenza esplicita, mantenendo la ripartizione degli esperti della prova statica. I file [SHA256SUMS](SHA256SUMS), [chat.json](chat.json) e [coding-agent.json](coding-agent.json) sono identici a quelli di `motore/llama-cpp`. Nessun modello ausiliario o MTP. I dati dei profili precedenti sono riportati nelle sezioni storiche.
+[Confronto a pesi identici](EXPERIMENTS.md#prove-con-i-gguf-q2_k) · [Procedura per i cinque turni](EXPERIMENTS.md#preparare-la-sessione)
+
+Il ramo parte da `9b85823` e aggiunge persistenza esplicita, mantenendo la ripartizione degli esperti della prova statica. I file [SHA256SUMS](SHA256SUMS), [chat.json](chat.json) e [coding-agent.json](coding-agent.json) sono identici a quelli di `motore/llama-cpp`. Nessun modello ausiliario o MTP. I dati dei profili precedenti sono riportati nelle [misure storiche](EXPERIMENTS.md#prime-prove-con-tandem).
 
 Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/releases/tag/v0.7.3) con **Qwen4-35B-A3B Q2_K** e un solo servizio Docker. Chat e coding agent condividono uno slot da **262.144 token**. Una richiesta lunga tiene occupato lo slot fino alla fine.
 
@@ -21,9 +23,9 @@ Questo branch prova [tandem.cpp v0.7.3](https://github.com/ewhacc/tandem.cpp/rel
 
 ## Un branch per ogni prova
 
-Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](ESPERIMENTI.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
+Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](EXPERIMENTS.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
 
-Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Per tornare a Basalt Q2_K a 262k usa `main` e segui il relativo README. Il profilo originario di llama.cpp è conservato nel commit `bff8a97`. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
+Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Per tornare a Basalt Q2_K a 262k usa `main` e segui il relativo README. Il profilo originario di llama.cpp è conservato nel commit `bff8a97`. Per i passaggi tra configurazioni vedi [come orientarsi](EXPERIMENTS.md#come-orientarsi).
 
 ## Profili per chat e coding agent
 
@@ -106,7 +108,7 @@ I due comandi di popolamento usano `--user 0:0` per scrivere nel volume vuoto. L
 
 ### Volume per il prefisso sintetico
 
-I tre file del volume `qwen4-models` sono quelli di llama.cpp. Il volume di stato è privato di questa versione di Tandem. Non caricare file salvati con un’altra build o da terzi. Memorizza solo il prefisso sintetico descritto in [CACHE.md](CACHE.md#preparare-il-prefisso). I token permettono di risalire al testo. Il salvataggio e il ripristino sono manuali.
+I tre file del volume `qwen4-models` sono quelli di llama.cpp. Il volume di stato è privato di questa versione di Tandem. Non caricare file salvati con un’altra build o da terzi. Memorizza solo il prefisso sintetico descritto in [Cache persistente](EXPERIMENTS.md#preparare-il-prefisso). I token permettono di risalire al testo. Il salvataggio e il ripristino sono manuali.
 
 Se il volume esiste già, esegui le prime due assegnazioni e solo l’ultimo controllo con `stat`. Per crearlo da zero usa l’immagine verificata.
 
@@ -177,7 +179,7 @@ Per fermare il servizio usa `docker compose down`. Per riavviarlo usa `docker co
 
 ## Come ripetere il ciclo da cinque turni
 
-Con il servizio pronto prepara la sessione sintetica come descritto in [CACHE.md](CACHE.md#preparare-la-sessione). Usa i blocchi di llama.cpp per la [preparazione del prefisso](CACHE.md#preparare-il-prefisso) e il [ripristino](CACHE.md#ripristinare-lo-slot) con il nome del file che hai effettivamente creato **in questo volume**. Dopo il ripristino riprendi dai [turni di coding](CACHE.md#turni-di-coding). Per i parametri e i controlli specifici di Tandem consulta [Q2_K.md](Q2_K.md).
+Con il servizio pronto prepara la sessione sintetica come descritto in [Cache persistente](EXPERIMENTS.md#preparare-la-sessione). Usa i blocchi di llama.cpp per la [preparazione del prefisso](EXPERIMENTS.md#preparare-il-prefisso) e il [ripristino](EXPERIMENTS.md#ripristinare-lo-slot) con il nome del file che hai effettivamente creato **in questo volume**. Dopo il ripristino riprendi dai [turni di coding](EXPERIMENTS.md#turni-di-coding). Per i parametri e i controlli specifici di Tandem consulta [Prove Q2_K](EXPERIMENTS.md#prove-con-i-gguf-q2_k).
 
 ## Configurazione e misure locali
 
@@ -193,79 +195,7 @@ $paramsT = [string[]]$cfg.services.llm.command
 docker run --rm --pull never --network none --gpus all --read-only -v qwen4-models:/models:ro $cfg.services.llm.image --tandem-plan @paramsT
 ```
 
-### Risultati storici del 21 dicembre 2026
-
-Il file [chat.json](chat.json) è la prima richiesta dopo l'avvio. Seguono i due turni del [coding agent](coding-agent.json) descritti al passo 4. Le misure usano Q2_K e uno slot da 262.144 token. Ogni riga è una chiamata, con campionamento e senza seed fissato. La velocità di lettura riguarda solo l'input nuovo. Quella di generazione include il ragionamento. I tempi sono misurati dal client.
-
-| Motore e richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
-|---|---:|---:|---:|---:|---:|
-| Tandem statico · chat | 87 (0) | 239 | 19,6 | 31,6 | 11,98 s |
-| Tandem statico · richiesta di `read_file` | 262 (0) | 44 | 129,8 | 44,1 | 3,02 s |
-| Tandem statico · correzione | 346 (305) | 244 | 89,3 | 45,5 | 5,81 s |
-| llama.cpp b13559 · chat | 87 (0) | 162 | 6,4 | 28,5 | 19,34 s |
-| llama.cpp b13559 · richiesta di `read_file` | 262 (0) | 48 | 83,5 | 39,0 | 4,47 s |
-| llama.cpp b13559 · correzione | 350 (309) | 407 | 52,0 | 44,1 | 10,01 s |
-
-Con Tandem v0.7.3 `b0-24fcb784` il caricamento è durato 12,1 s. La chat ha indicato le 11:30 e l'agente ha richiesto il percorso corretto, proposto un ciclo che restituisce anche zero e fornito due assert validi. Controllo manuale su un esempio. Il codice non è stato eseguito. La differenza rispetto a llama.cpp `b13559-6a72ead81` è piccola rispetto alla variabilità possibile. I tempi dipendono anche dalla lunghezza della risposta e dallo stato della cache disco.
-
-In un'altra richiesta di chat a modello caldo, con `temperature: 0`, 87 token in ingresso e 230 generati, abbiamo misurato 62,9 tok/s in lettura e 44,6 tok/s in generazione. Solo impostare il campionamento greedy si è quindi rivelato insufficiente per avvicinarsi ai numeri degli autori.
-
-**Input lungo.** Con 16.316 token nuovi e 17 generati, Tandem ha letto 338,0 tok/s e generato 33,6 tok/s. Il primo frammento di risposta è arrivato dopo 48,32 s, il testo visibile dopo 48,60 s. Il modello ha recuperato esattamente il codice richiesto. Il test usa un testo sintetico ripetitivo a server caldo. Questo test iniziale è distinto dalla nuova misura a finestra piena. Per ripetere il controllo di recupero con il profilo chat, nella stessa finestra di PowerShell usa questi comandi. I tempi nella risposta sono quelli del server. Per la latenza del primo frammento usa un client in streaming.
-
-```powershell
-$request = Get-Content -Raw .\chat.json | ConvertFrom-Json
-$line = "Il servizio di collaudo ha completato la verifica ordinaria senza segnalare anomalie.`n"
-$request.messages[0].content = "Nel registro seguente cerca il codice della sola eccezione. Restituisci solo quel codice.`n" + $line * 427 + "Eccezione di rilascio, codice VELA-5931.`n" + $line * 428 + "Quale codice era indicato per l'eccezione di rilascio?"
-$body = $request | ConvertTo-Json -Depth 8
-$long = Invoke-RestMethod "$api/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
-$long.choices[0].message.content
-$long.usage
-$long.timings
-```
-
-Verificati lo slot CUDA, `/health`, `/v1/models`, HTTP 401 senza chiave e lo streaming fino a `[DONE]`. Con un budget ridotto a 32 token, `/tokenize` ha ricontato 32 token di ragionamento e il modello ha sbagliato un calcolo risolto con i valori normali. Con `max_tokens: 8` ha restituito otto token e `finish_reason: length`. `/apply-template` ha confermato il valore predefinito `low` e un prompt diverso per `high`. `/props` mostra `n_predict: -1` nei parametri generici del task. I limiti sono nella riga di comando e nei JSON. La prova non ha generato un'intera risposta di 32.768 token.
-
-### Ripetizione e memoria di Windows
-
-Al secondo avvio della stessa configurazione il modello si è caricato in 14,1 s. Chat e coding hanno restituito di nuovo i risultati previsti. In un caso il modello ha proposto anche una seconda implementazione, benché la richiesta ne prevedesse una. Il client deve verificare le modifiche.
-
-| Richiesta | Input (in cache) | Generati | Lettura tok/s | Generazione tok/s | Tempo |
-|---|---:|---:|---:|---:|---:|
-| Chat | 87 (0) | 190 | 19,5 | 32,5 | 10,29 s |
-| Richiesta di `read_file` | 262 (0) | 46 | 107,2 | 41,4 | 3,74 s |
-| Correzione | 348 (307) | 297 | 78,5 | 43,8 | 7,32 s |
-
-Con il modello caricato, Windows è arrivato al 97–98% del [limite di memoria impegnabile](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows). Il margine rilevato è di circa 650–810 MiB, con circa 3,3 GiB di RAM fisica disponibile e file di paging automatico. Il margine può variare con gli altri programmi. Questo profilo trattiene il modello anche a riposo. Usa `docker compose stop llm` per liberare risorse e `docker compose start llm` per riavviarlo.
-
-### Cosa è cambiato tra le prove
-
-- `9d6d8ca` usa la cache automatica degli esperti. Nel caricamento diagnostico la cache GPU è 6.847 MiB su 12.480 MiB. I buffer KV misurano 2.720 e 680 MiB. La chat genera 3,6 tok/s e la correzione 9,2 tok/s. Durante la correzione Docker riportava già 152 GB di letture cumulative del container, contro 21,9 GB dopo i test brevi con la ripartizione fissa. Il contatore non misura direttamente i byte fisici letti dall'SSD.
-- `9aa7f48` riduce il microbatch e porta la cache a 7.360 MiB. Tandem rinuncia al blocco di RAM richiesto perché non riconosce la mappatura del primo tensore degli esperti. Solo verifica dell'avvio.
-- `d66f0c0` privilegia gli esperti frequenti. La chat genera 3,8 tok/s e la correzione 7,6 tok/s.
-- `afbd3e2` cambia solo la finestra della prima prova automatica. Con 16.384 token, la prima chat scende a 2,8 tok/s e la stessa richiesta a caldo con temperatura zero sale a 32,7 tok/s. Il server segnala ancora la mancata creazione del blocco di RAM degli esperti.
-- `d37e0d1` disattiva `--lazy-mode` nella variante WSL. L'area di RAM si attiva, ma restano disponibili 3.725 posti su 4.203 necessari. Il primo turno chat genera 5,3 tok/s. Prova interrotta per la pressione sulla memoria di Windows durante il secondo turno di coding.
-- Il commit `fa7bd62` contiene le misure del confronto con l'immagine ufficiale di llama.cpp. Rimane il riferimento se si vuole evitare un fork.
-
-## Come usa Qwen4 la RTX 5070 Ti del progetto Tandem
-
-La [replica successiva dei benchmark ufficiali](TANDEM.md) ha raggiunto 111,72 tok/s a 8k e 100,41 a 16k. I tentativi con i GGUF Q2_K non impiegano la testa MTP di quella configurazione.
-
-Il [README degli autori](https://github.com/ewhacc/tandem.cpp#qwen4-35b-a3b-by-card-and-ram) riporta una 5070 Ti da 16 GB con 16 GB di RAM e i5-12400F, DDR4 e NVMe PCIe 4.0. Non c'è una riga specifica per 15 GB. Il server sul PC locale vede 15,9 GiB di VRAM totale, circa 15.011 MiB liberi nella verifica diagnostica e 7,7 GiB di RAM in WSL.
-
-- La misura di **266 tok/s** è di Tandem v0.7.0. Un utente, partenza a freddo e generazione greedy. La colonna del tempo al primo token riporta **11,6 s** con un prompt da 16k. [I risultati storici](https://github.com/ewhacc/tandem.cpp/blob/main/docs/results.md) separano le misure di generazione breve da quelle con prompt lunghi.
-- Il [registro del launcher](https://github.com/ewhacc/tandem.cpp/blob/main/tandem-run.py#L50-L72) sceglie `unsloth/Qwen4-35B-A3B-GGUF`, due file `UD-Q4_K_XL` (circa 33,7 GiB complessivi) e `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` (1,9 GiB). Gli autori raccomandano la testa aggiornata il 7 dicembre. Questi file non sono stati scaricati. Prima di usarli serve approvazione e verifica della provenienza e degli hash.
-- La [guida ai parametri](https://github.com/ewhacc/tandem.cpp/blob/main/docs/tuning.md#what-tandem-server-adds) parte da uno slot e 16.384 token, con cache automatica per gli esperti. Con la testa separata aggiunge `--spec-type draft-mtp --spec-draft-sampling probabilistic --spec-draft-n-max 3 -bs` e colloca `token_embd.weight` su CUDA0. Usa `LLAMA_MTP_DRAFT_VOCAB=100000`, `LLAMA_MOE_DRAFT_CUT=auto` e `LLAMA_MOE_VRAM_FREQ=auto`. L'esempio con `-lm none` si riferisce a **64 GB di RAM**. Per 16 GB le regole del launcher mantengono `mmap` e aggiungono `--cache-ram 0`.
-
-### Verifica locale del solo piano
-
-Nel commit `40ba02c` si verifica cosa sceglierebbe il launcher con i GGUF approvati. Usa l'immagine del passo 2 e il volume del passo 3. Questo comando non avvia il server né modifica Compose.
-
-```powershell
-$image = docker compose config --images
-docker run --rm --pull never --network none --gpus all --read-only --cap-drop ALL --security-opt no-new-privileges:true -v qwen4-models:/models:ro $image --tandem-plan -m /models/Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf
-```
-
-Il piano della v0.7.3 locale è `-ngl 99 -c 16384 -cmoe --moe-cache-mib auto -np 1 --cache-ram 0`, con i file mappati e senza draft. Il commit del solo piano non include misure di velocità. Con 16.384 token totali una risposta da 32.768 token sarebbe impossibile. Il servizio su `motore/tandem` mantiene la finestra da 262.144 token.
+Vedi le [prove di ripartizione degli esperti](EXPERIMENTS.md#prime-prove-con-tandem) e la [replica dei benchmark degli autori](EXPERIMENTS.md#replica-del-benchmark-tandem).
 
 ## Provenienza e limiti di sicurezza
 
@@ -283,3 +213,14 @@ Il container legge il volume in sola lettura e gira senza privilegi di root. `--
 La build esclude chiave e pesi dal contesto con [.dockerignore](.dockerignore). La compilazione avviene senza rete, senza UI precompilata e senza esecuzione di sottoprocessi integrata nel server. Il download dei pacchetti APT usa gli indici firmati correnti. Un'altra build può quindi produrre un'immagine diversa. Il controllo dell'archivio rileva cambiamenti rispetto al file verificato, senza garantire l'affidabilità del fork.
 
 Prima di aggiornare controlla la [release](https://github.com/ewhacc/tandem.cpp/releases), il commit, il nuovo archivio e i digest delle basi NVIDIA. Verifica gli [hash LFS dei pesi](https://huggingface.co/api/models/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30). Aggiorna insieme revisione, nomi, hash e documentazione in un nuovo branch.
+
+## File da mantenere privati
+
+Genera la chiave solo sul PC che esegue il servizio. I file `api-key.txt` e `.env.magnitude.json` restano locali anche quando cambi branch. Mantieni separati i due segreti. Prima di condividere modifiche, verifica i file pronti per il commit e controlla che Git ignori entrambe le credenziali. Il secondo comando mostra solo regole e percorsi.
+
+```powershell
+git diff --cached --name-only
+git check-ignore -v -- api-key.txt .env.magnitude.json
+```
+
+Condividi il repository tramite Git. Evita di distribuire la cartella di lavoro come archivio, perché può includere chiavi, pesi, cache o copie di sicurezza. Se una chiave entra nella cronologia, revocala o sostituiscila e rimuovila dalle revisioni interessate prima di condividere il repository. Aggiungere una regola a `.gitignore` lascia invariati i commit precedenti.
