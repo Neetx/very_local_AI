@@ -1,6 +1,6 @@
 # Agent instructions
 
-The default on `main` and `motore/basalt` is Basalt with converted Q2_K weights and **NVFP4 KV cache**. The reference PC uses Windows, Docker Desktop with WSL 2, a 16 GB RTX 5070 Ti and 16 GB of RAM. Keep one slot with 262,144 usable tokens. Ask before changing WSL memory or host settings.
+The default on `main` and `engine/basalt` is Basalt with converted Q2_K weights and **NVFP4 KV cache**. The reference PC uses Windows, Docker Desktop with WSL 2, a 16 GB RTX 5070 Ti and 16 GB of RAM. Keep one slot with 262,144 usable tokens. Ask before changing WSL memory or host settings.
 
 ## Branches and documentation
 

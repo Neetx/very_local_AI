@@ -212,7 +212,7 @@ The [Dockerfile](Dockerfile) checks the Minisign signature on the Basalt manifes
 <details>
 <summary><strong>Other engines and new experiments</strong></summary>
 
-`main` and `motore/basalt` share this setup. See `motore/llama-cpp`, `motore/tandem` and `motore/magnitude` for the other engines. Magnitude has its own key and API path.
+`main` and `engine/basalt` share this setup. See `engine/llama-cpp`, `engine/tandem` and `engine/magnitude` for the other engines. Magnitude has its own key and API path.
 
 Check `git status --short --branch`, create a branch per test with `git switch -c prova/<engine>-<variant>-262k` and record results in [EXPERIMENTS.md](EXPERIMENTS.md). Switching branches leaves the running container unchanged. Keep secrets, weights and state private.
 
