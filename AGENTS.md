@@ -1,10 +1,11 @@
 # Istruzioni per gli agenti
 
-## Un branch per ogni prova
+## Organizzazione degli esperimenti
 
-- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Conserva i branch precedenti e lascia `main` come riferimento funzionante. Non unire le prove in `main` senza richiesta.
-- Registra nel branch la configurazione effettiva, i comandi riproducibili, i risultati e i limiti. Più controlli della medesima configurazione, come chat e coding agent con parametri per richiesta, appartengono alla stessa prova. Una nuova variante di tuning richiede un altro branch.
-- Controlla la corrispondenza tra branch, immagine e servizio attivo. Git non cambia il container in esecuzione. Per ripristinare il riferimento usa `git switch main` e `docker compose up -d` dopo aver salvato le modifiche della prova.
+- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
+- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto del servizio
 
@@ -15,7 +16,7 @@
 
 ## Prova di persistenza
 
-- Ramo `prova/llama-cpp-cache-262k` dal commit `fa7bd62`. Tieni allineati [CACHE.md](CACHE.md), [RISULTATI.md](RISULTATI.md) e il [README](README.md). Il riferimento Basalt è `prova/basalt-confronto-262k`.
+- Ramo `motore/llama-cpp` dal commit `fa7bd62`. Tieni allineati [CACHE.md](CACHE.md), [RISULTATI.md](RISULTATI.md) e il [README](README.md). Il confronto storico con Basalt NVFP4 è nel commit `253cf48`.
 - Mantieni un solo slot attivo, `--cache-prompt`, `--cache-ram 0`, `--ctx-checkpoints 2` e `--slot-save-path /state/slots/`. Lo stato persistente è un’operazione esplicita, separata dalla cache dello slot attivo. Non attivare il salvataggio automatico delle conversazioni private.
 - Il volume esterno `qwen4-llamacpp-kv-b13559` contiene stati solo per questa build e questi pesi. Controlla che la directory nello stato appartenga a 1000:1000 con modalità 0700. Non usare il volume dei pesi per la cache. Non importare stati di terzi e non sostituire i file esistenti.
 - Autorizza solo salvataggi sintetici approvati, prima della generazione. I file possono rivelare il testo originale. Mai salvare messaggi privati, secret, risposte, ragionamento o dump in un file di stato o nel repository. Disabilita GET degli slot e verifica che le operazioni POST richiedano il Bearer.

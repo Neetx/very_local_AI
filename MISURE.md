@@ -1,25 +1,25 @@
 # Ripetere le misure di Qwen4 in PowerShell
 
-Per i numeri vedi [RISULTATI.md](RISULTATI.md). Un solo servizio Docker per volta. Ogni variante mantiene lo slot da **262.144 token**. Una richiesta da 16.316 token misura la lettura di un input più corto nella stessa finestra. Usa i pesi e l’immagine indicati nel README della variante, verifica i relativi SHA-256 prima del caricamento e conserva le chiavi locali. I comandi qui sotto presuppongono che l’installazione locale sia già completa.
+Per i numeri vedi [RISULTATI.md](RISULTATI.md). Un solo servizio Docker per volta. Ogni variante di questa serie mantiene lo slot da **262.144 token**. Una richiesta da 16.316 token misura la lettura di un input più corto nella stessa finestra. Usa i pesi e l’immagine indicati nel README della variante, verifica i relativi SHA-256 prima del caricamento e conserva le chiavi locali. I comandi qui sotto presuppongono che l’installazione locale sia già completa.
 
 ## Scegliere una configurazione
 
-Dalla radice del repository verifica di avere una cartella di lavoro pulita, ferma il servizio quando è inattivo e passa al ramo del test. `docker compose down` rimuove il container e la rete di progetto. I volumi esterni dei modelli rimangono disponibili. Non usare l’opzione `-v`.
+Le cinque configurazioni sono conservate per commit nei [branch dei motori](ESPERIMENTI.md). I benchmark W1 e W4 hanno una [procedura dedicata](TANDEM.md#ripetere-le-misure). Dalla radice del repository verifica di avere una cartella di lavoro pulita, ferma il servizio quando è inattivo e passa al ramo del test. `docker compose down` rimuove il container e la rete di progetto. I volumi esterni dei modelli rimangono disponibili. Non usare l’opzione `-v`.
 
-| Motore | Branch per il test | Riferimento iniziale |
+| Motore | Commit del profilo | Riferimento iniziale |
 |---|---|---|
-| llama.cpp Q2_K con profili | `prova/llama-cpp-confronto-262k` | `f46c5bb` |
-| Tandem Q2_K statico, 17 strati di esperti su CPU | `prova/tandem-q2k-confronto-262k` | `0018dd4` |
-| Tandem UD-Q4_K_XL con MTP | `prova/tandem-mtp-confronto-262k` | `b39ae40` |
-| Basalt NVFP4 | `prova/basalt-confronto-262k` | `43bb0ca` |
-| Magnitude Q2_K | `prova/magnitude-q2k` | `c475e9b` |
+| llama.cpp Q2_K con profili | `fa7bd62` | `f46c5bb` |
+| Tandem Q2_K statico, 17 strati di esperti su CPU | `9b85823` | `0018dd4` |
+| Tandem UD-Q4_K_XL con MTP | `6dbfa95` | `b39ae40` |
+| Basalt NVFP4 | `253cf48` | `43bb0ca` |
+| Magnitude Q2_K | `fd4ead3` | `c475e9b` |
 
 Esempio per Tandem con MTP, da PowerShell 7.4 o successivo.
 
 ```powershell
 git status --short --branch
 docker compose down
-git switch prova/tandem-mtp-confronto-262k
+git switch --detach 6dbfa95
 docker compose config --quiet
 docker compose config --images
 ```

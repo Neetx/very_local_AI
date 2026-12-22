@@ -1,8 +1,10 @@
 # Qwen4 con cache persistente su llama.cpp
 
+In radice trovi **llama.cpp con Q2_K originale e salvataggio esplicito dello slot**. Per la versione senza persistenza (`fa7bd62`) e i test iniziali vedi l’[indice llama.cpp](ESPERIMENTI.md#llamacpp).
+
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md)
 
-Branch `prova/llama-cpp-cache-262k`. La conversazione attiva riutilizza il prefisso in memoria. Per conservarlo tra avvii, salva **solo un prefisso approvato** nello slot 0 e ripristinalo esplicitamente dal volume Docker. Il [confronto in cinque turni con Basalt](CACHE.md) separa il tempo richiesto una sola volta dalla latenza dei turni successivi.
+Branch `motore/llama-cpp`. La conversazione attiva riutilizza il prefisso in memoria. Per conservarlo tra avvii, salva **solo un prefisso approvato** nello slot 0 e ripristinalo esplicitamente dal volume Docker. Il [confronto in cinque turni con Basalt](CACHE.md) separa il tempo richiesto una sola volta dalla latenza dei turni successivi.
 
 Un servizio Docker per chat e coding agent testuali con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. Un solo client alla volta può usare l'intera finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
@@ -17,9 +19,9 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 ## Un branch per ogni prova
 
-La configurazione di riferimento è su `main`. Questa prova parte dal profilo `fa7bd62`. Crea un branch `prova/<motore>-<variante>` prima di ogni modifica alla configurazione. Il branch `prova/basalt-confronto-262k` contiene il termine di confronto.
+Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](ESPERIMENTI.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
 
-Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Il cambio di branch aggiorna i file su disco. Per applicarlo al servizio usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Il profilo di uso quotidiano si trova su `motore/basalt`, mentre `main` conserva il servizio originario con llama.cpp. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
 
 ## Profili per chat e coding agent
 
