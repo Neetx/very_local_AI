@@ -1,6 +1,6 @@
 # Qwen4 with llama.cpp at 262k
 
-Serve **Qwen4-35B-A3B** through a local OpenAI-compatible API. On `motore/llama-cpp`, llama.cpp b13559 uses the original Q2_K GGUF files, a `q8_0` KV cache and one **262,144-token** slot. It places weights automatically with `--fit on --fit-target 1024` and supports [saving a prefix](EXPERIMENTS.md#save-the-prefix). The web UI is off.
+Serve **Qwen4-35B-A3B** through a local OpenAI-compatible API. On `engine/llama-cpp`, llama.cpp b13559 uses the original Q2_K GGUF files, a `q8_0` KV cache and one **262,144-token** slot. It places weights automatically with `--fit on --fit-target 1024` and supports [saving a prefix](EXPERIMENTS.md#save-the-prefix). The web UI is off.
 
 [Linux and Windows setup](#installation) · [API checks](#api-checks) · [Benchmarks](EXPERIMENTS.md) · [Agent instructions](AGENTS.md)
 
