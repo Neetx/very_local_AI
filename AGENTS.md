@@ -2,10 +2,10 @@
 
 ## Organizzazione degli esperimenti
 
-- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Il profilo predefinito di `main` è Basalt Q2_K convertito con 262.144 token utili. Mantieni un branch permanente per motore, incluso `motore/basalt`. La versione precedente di `main` con llama.cpp è nel commit `bff8a97`. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
 - Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
 - Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
-- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `main` con Basalt e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto del servizio
 
@@ -28,7 +28,7 @@
 - Conserva il binding a `127.0.0.1`, l'autenticazione tramite secret, l'utente senza privilegi, il filesystem e il volume dei pesi in sola lettura. Non attivare strumenti, MCP, accesso alla shell o download automatici del server.
 - Non stampare o versionare `api-key.txt`, richieste private, dump, log, GGUF o credenziali. Il volume esterno `qwen4-models` e la cartella `models` possono contenere copie da 26 GiB. Non sovrascriverle o cancellarle per risolvere un errore di avvio.
 - Per gli aggiornamenti controlla il repository di origine Qwen, `.src_sha`, conversione di ggml-org, calibrazione e hash LFS dei tre file. Questo branch è autorizzato per tandem.cpp v0.7.3 con gli stessi Q2_K, senza pesi ausiliari. Chiedi prima di adottare altri fork, pesi di diversa provenienza o motori sperimentali.
-- Verifica tag, commit, SHA-256 dell'archivio e digest di entrambe le basi NVIDIA per `linux/amd64`. Aggiorna anche i riferimenti di build, la cache e il tag locale in Compose. Mantieni `.dockerignore` chiuso a tutti i file locali. Compila dal Dockerfile senza download di UI, modelli o codice extra. Per il riferimento su `main` verifica invece la provenienza della build ufficiale GHCR.
+- Verifica tag, commit, SHA-256 dell'archivio e digest di entrambe le basi NVIDIA per `linux/amd64`. Aggiorna anche i riferimenti di build, la cache e il tag locale in Compose. Mantieni `.dockerignore` chiuso a tutti i file locali. Compila dal Dockerfile senza download di UI, modelli o codice extra. Per `motore/llama-cpp` verifica la provenienza della build ufficiale GHCR.
 - Mantieni allineati revisione del download, [SHA256SUMS](SHA256SUMS), primo file GGUF e documentazione. A un controllo fallito interrompi l'avvio e segnala il file interessato.
 
 ## Verifiche prima della consegna

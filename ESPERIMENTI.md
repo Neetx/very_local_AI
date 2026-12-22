@@ -1,6 +1,6 @@
 # Esperimenti Qwen4 sulla RTX 5070 Ti
 
-**Il servizio quotidiano è `motore/basalt` con Q2_K convertito e 262.144 token utili.** `main` conserva la configurazione iniziale di riferimento con llama.cpp. Per i risultati vai al [confronto](RISULTATI.md), alle [prove con gli stessi GGUF](Q2_K.md), alla [cache persistente](CACHE.md), ai [benchmark Tandem](TANDEM.md) o ai [contatori di lettura e scrittura](IO.md).
+**`main` avvia Basalt Q2_K convertito con 262.144 token utili.** `motore/basalt` conserva la stessa configurazione alla promozione. Per llama.cpp usa `motore/llama-cpp`. Il precedente profilo base di `main` resta disponibile in `bff8a97`. Per i risultati vai al [confronto](RISULTATI.md), alle [prove con gli stessi GGUF](Q2_K.md), alla [cache persistente](CACHE.md), ai [benchmark Tandem](TANDEM.md) o ai [contatori di lettura e scrittura](IO.md).
 
 ## Come orientarsi
 
@@ -22,7 +22,7 @@ git show 209c7e7:compose.yaml
 git diff 209c7e7 1481236 -- compose.yaml
 ```
 
-Per ripetere una prova, consulta prima il README di quella revisione. A servizio inattivo e cartella pulita, ferma il solo servizio con `docker compose stop llm`, poi usa ad esempio `git switch --detach 209c7e7`. Verifica immagini, volumi, secret, hash e memoria come indicato in quella versione. I nomi `prova/...` nei documenti storici indicano i vecchi branch. Per nuove varianti crea un branch temporaneo dal commit scelto. Per tornare al profilo quotidiano salva il lavoro, arresta il servizio di prova, usa `git switch motore/basalt` e segui il suo README. Il cambio di branch non sostituisce il container.
+Per ripetere una prova, consulta prima il README di quella revisione. A servizio inattivo e cartella pulita, ferma il solo servizio con `docker compose stop llm`, poi usa ad esempio `git switch --detach 209c7e7`. Verifica immagini, volumi, secret, hash e memoria come indicato in quella versione. I nomi `prova/...` nei documenti storici indicano i vecchi branch. Per nuove varianti crea un branch temporaneo dal commit scelto. Per tornare al profilo quotidiano salva il lavoro, arresta il servizio di prova, usa `git switch main` e segui il suo README. Il cambio di branch non sostituisce il container.
 
 ## Basalt
 
