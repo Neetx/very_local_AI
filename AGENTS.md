@@ -1,11 +1,11 @@
 # Istruzioni per gli agenti
 
-## Un branch per ogni prova
+## Organizzazione degli esperimenti
 
-- Esegui `git status --short --branch` e crea un branch `prova/<motore>-<variante>` prima di ogni nuova prova di motore, pesi o configurazione. Parti dal riferimento che intendi confrontare. Mantieni `main` come riferimento e conserva i branch precedenti finché l’utente non ne chiede la rimozione. Non unire le prove in `main` senza richiesta.
-- Registra nel branch la configurazione effettiva, i comandi riproducibili, i risultati e i limiti. Più controlli della medesima configurazione, come chat e coding agent con parametri per richiesta, appartengono alla stessa prova. Una nuova variante di tuning richiede un altro branch.
-- Se l’utente chiede di eliminare le prove, prima aggiorna [RISULTATI.md](RISULTATI.md) su `main` con configurazione, versione, misure e limiti. Verifica il backup locale con `git bundle verify` e la corrispondenza dei commit prima di eliminare i branch richiesti. Conserva pesi, secret e volumi.
-- Controlla la corrispondenza tra branch, immagine e servizio attivo. Git non cambia il container in esecuzione. Per ripristinare il riferimento usa `git switch main` e `docker compose up -d` dopo aver salvato le modifiche della prova.
+- Un branch permanente per motore. `motore/basalt` mantiene il profilo quotidiano Q2_K convertito con 262.144 token utili. `main` conserva la configurazione originale di riferimento. [ESPERIMENTI.md](ESPERIMENTI.md) collega ogni prova alla propria revisione e ai risultati.
+- Usa un branch temporaneo `prova/<motore>-<variante>` per ogni configurazione nuova dopo `git status --short --branch`. Registra parametri, comandi, limiti ed esiti. Controlli diversi sulla stessa configurazione possono condividere il branch.
+- Alla chiusura, conserva nella cronologia del motore i commit verificati e aggiorna indice e documenti di confronto. Mantieni i profili in radice salvo richiesta di sostituzione. Prima di rimuovere un branch con autorizzazione verifica il backup e controlla che il commit sia raggiungibile dal branch del motore.
+- Il cambio di branch non cambia il container attivo. Al termine di una prova temporanea ripristina `motore/basalt` e verifica servizio, endpoint e finestra utile. Se è già attivo e il lavoro è solo documentale, lascialo in esecuzione.
 
 ## Contratto del servizio
 

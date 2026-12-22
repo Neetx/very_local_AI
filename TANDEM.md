@@ -12,6 +12,8 @@
 
 W1 riporta la velocità aggregata. W4 riporta le mediane di tre posizioni, con 15.558–15.560 token reali al primo turno. I dettagli includono anche il secondo turno troncato a 16.384.
 
+Vedi anche i [contatori di I/O](IO.md#tandem) e la [prova a 262k](Q2_K.md#perché-il-readme-di-tandem-riporta-266-toks-con-16-gb). Il comando `git diff --exit-code 209c7e7 6dbfa95 -- SHA256SUMS` conferma che i tre hash sono identici.
+
 ## Che cosa dichiara il progetto
 
 La [tabella per GPU e RAM](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/README.md#qwen4-35b-a3b-by-card-and-ram) e il [post dell'autore](https://www.reddit.com/r/LocalLLaMA/comments/1ykm5ih/tandemcpp_v070_qwen435ba3b_udq4_k_xl_at_266_toks/) riportano **266 tok/s in generazione** e **11,6 s di attesa su una richiesta da 16k**. L'una misura il ritmo dei token dopo il primo, l'altra l'attesa iniziale su un testo lungo. La riga è riferita a un utente, greedy, primo avvio, RTX 5070 Ti da 16 GB, i5-12400F, DDR4 con 16 GB al boot e NVMe PCIe 4.0.
@@ -32,7 +34,7 @@ Il [protocollo pubblico](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/tandem
 
 ### Slot da 16.384
 
-Branch `prova/tandem-070-mtp-w1-16k`. Le righe intermedie sono prefissi dello stesso campione. Il picco è la risposta intera più veloce.
+Revisione `209c7e7`. Le righe intermedie sono prefissi dello stesso campione. Il picco è la risposta intera più veloce.
 
 | Finestra | Domande | Corrette | Input | Output | Generazione s | tok/s W1 | Picco per domanda tok/s | TTFT mediano s | Totale s |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -53,7 +55,7 @@ Le [statistiche interne](https://github.com/ewhacc/tandem.cpp/blob/v0.7.0/src/ll
 
 ### Slot da 8.192
 
-Branch `prova/tandem-070-mtp-w1-8k`. Rispetto allo slot da 16.384 cambia solamente il parametro `-c` nel server. Stesso ordine delle domande, stesso client e stessi parametri di campionamento. Il numero di token effettivamente generati è diverso.
+Revisione `1481236`. Rispetto allo slot da 16.384 cambia solamente il parametro `-c` nel server. Stesso ordine delle domande, stesso client e stessi parametri di campionamento. Il numero di token effettivamente generati è diverso.
 
 | Finestra | Domande | Corrette | Input | Output | Generazione s | tok/s W1 | Picco per domanda tok/s | TTFT mediano s | Totale s |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -96,7 +98,7 @@ Avvio separato di 39,233 s. Primo token **14,61 s alla prima richiesta**, median
 
 ### W4 con slot da 20.480 e stesse tre richieste iniziali
 
-Branch `prova/tandem-070-mtp-w4-20k`. Il primo turno ha lo stesso testo e lo stesso numero di token di ingresso della prova a 16.384. La seconda richiesta include la risposta appena prodotta e può quindi avere una lunghezza diversa. Cambia solo `-c` nella configurazione Compose. Il client resta su `--lengths 16384`. Questa è una verifica con spazio per l'uscita e non un test con 20.480 token di testo in ingresso.
+Revisione `e2e1a6d`. Il primo turno ha lo stesso testo e lo stesso numero di token di ingresso della prova a 16.384. La seconda richiesta include la risposta appena prodotta e può quindi avere una lunghezza diversa. Cambia solo `-c` nella configurazione Compose. Il client resta su `--lengths 16384`. Questa è una verifica con spazio per l'uscita e non un test con 20.480 token di testo in ingresso.
 
 | Profondità | Input T1 / T2 | Output T1 / T2 | TTFT T1 / T2 in s | Generazione T1 / T2 in tok/s | Parole ritrovate |
 |---:|---:|---:|---:|---:|---:|
@@ -108,13 +110,13 @@ Avvio separato di 40,585 s. Attesa alla prima richiesta 16,88 s. Mediane del pri
 
 ## Ripetere le misure
 
-Salva le modifiche prima di cambiare branch. Ogni branch contiene i file Compose, i due Dockerfile, le somme SHA-256 e i comandi PowerShell nel proprio README. Git non cambia il server in esecuzione. Per ogni sessione verifica i file e ricrea il container. Usa un processo appena avviato anche per W4, separatamente da W1. La cartella di lavoro deve essere pulita prima del cambio di branch.
+Le tre revisioni sono nella cronologia di `motore/tandem`. La configurazione in radice usa altri pesi. Scegli il commit della prova seguendo [le istruzioni di riproduzione](ESPERIMENTI.md#come-orientarsi). Ogni revisione contiene i file Compose, i due Dockerfile, le somme SHA-256 e i comandi PowerShell nel proprio README. Git non cambia il server in esecuzione. Per ogni sessione verifica i file e ricrea il container. Usa un processo appena avviato anche per W4, separatamente da W1. La cartella di lavoro deve essere pulita prima del cambio di branch.
 
-| Misura | Branch | Impostazione |
+| Misura | Commit | Impostazione |
 |---|---|---|
-| W1 con la finestra del programma di benchmark | `prova/tandem-070-mtp-w1-8k` | 8.192 |
-| W1 con il valore del launcher e W4 con secondo turno limitato | `prova/tandem-070-mtp-w1-16k` | 16.384 |
-| W4 con spazio per 512 token a ogni turno | `prova/tandem-070-mtp-w4-20k` | 20.480 |
+| W1 con la finestra del programma di benchmark | `1481236` | 8.192 |
+| W1 con il valore del launcher e W4 con secondo turno limitato | `209c7e7` | 16.384 |
+| W4 con spazio per 512 token a ogni turno | `e2e1a6d` | 20.480 |
 
 Tutte le sessioni complete hanno superato i controlli su `/health`, modello autenticato `qwen4`, slot verificato in `/props` e HTTP 401 alla POST senza chiave. La versione e gli hash identificano sorgente e pesi. Il progetto non pubblica informazioni sufficienti a certificare la corrispondenza esatta con la macchina degli autori.
 

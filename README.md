@@ -1,10 +1,12 @@
 # Qwen4 sulla RTX 5070 Ti
 
+[Indice delle configurazioni e degli esperimenti](ESPERIMENTI.md) · [Letture e scritture su disco](IO.md)
+
 **[Confronto dei cinque profili](RISULTATI.md)** · [Comandi e metodo di misura](MISURE.md) · [Replica Tandem a 8k e 16k](TANDEM.md)
 
-**Per il coding a 262.144 token su questo PC consigliamo Basalt 0.10.0 con il pack Q2_K convertito**, nel branch `prova/basalt-q2k-conversione-262k`. La [decisione e i limiti](RISULTATI.md#scelta-attuale-per-il-coding-a-262k) spiegano tempi, qualità da verificare e differenze rispetto ai GGUF originali. Il servizio configurato qui su `main` resta llama.cpp.
+**Per il coding a 262.144 token su questo PC consigliamo Basalt 0.10.0 con il pack Q2_K convertito**, nel branch `motore/basalt`. La [decisione e i limiti](RISULTATI.md#scelta-attuale-per-il-coding-a-262k) spiegano tempi, qualità da verificare e differenze rispetto ai GGUF originali. Il servizio configurato qui su `main` resta llama.cpp.
 
-Le tabelle riportano tempi al primo token e al primo testo, velocità di lettura e generazione, tempo totale e uso della cache. Il ramo di riferimento mantiene il servizio base. Per ripetere il test di llama.cpp con ragionamento e profili usa `git switch prova/llama-cpp-confronto-262k`.
+Le tabelle riportano tempi al primo token e al primo testo, velocità di lettura e generazione, tempo totale e uso della cache. Il ramo di riferimento mantiene il servizio base. Per ripetere il test di llama.cpp con ragionamento e profili usa `git switch --detach fa7bd62`.
 
 Un servizio Docker per chat di testo con **Qwen4-35B-A3B Q2_K** e **llama.cpp CUDA**. La configurazione riserva a un solo client una finestra di **262.144 token**, messaggi di sistema, template e risposta inclusi. Per esempio, con 8.192 token riservati alla risposta, l'input già formattato deve restare entro 253.952 token.
 
@@ -19,9 +21,9 @@ Usa PowerShell nella cartella del repository. Se hai già Docker Desktop, `api-k
 
 ## Un branch per ogni prova
 
-`main` conserva la configurazione di riferimento. Prima di cambiare motore, pesi o parametri per un esperimento, crea un branch `prova/<motore>-<variante>` dalla configurazione che vuoi confrontare. Per una nuova prova a finestra piena puoi usare `git switch -c prova/llama-cpp-variante-262k`. La prova iniziale è nel commit `a636019`.
+Prima di una nuova variante controlla `git status --short --branch` e apri un branch temporaneo `prova/<motore>-<variante>`. Registra configurazione, comandi, misure e limiti. Chat e coding con parametri per richiesta possono condividere lo stesso branch. Alla chiusura conserva i commit nel branch del motore e aggiorna [l'indice](ESPERIMENTI.md#chiusura-delle-prove). Le prove precedenti restano consultabili con `git show`.
 
-Registra nello stesso branch configurazione, risultati e limiti. Chat e coding agent sono due verifiche della stessa configurazione quando cambiano solo i parametri della richiesta. Prima di eliminare un branch di prova, riepiloga le misure e i limiti in [RISULTATI.md](RISULTATI.md) su `main` e verifica il backup locale. Il cambio di branch aggiorna i file su disco. Controlla l’immagine attiva con `docker compose ps`. Per applicare la configurazione usa `docker compose up -d` dopo aver preparato l'immagine del branch. Per tornare alla versione di riferimento, salva le modifiche, esegui `git switch main` e poi `docker compose up -d`. Il volume dei pesi e la chiave restano locali.
+Git cambia i file su disco. Controlla il servizio effettivo con `docker compose ps`. Il profilo di uso quotidiano si trova su `motore/basalt`, mentre `main` conserva il servizio originario con llama.cpp. Per i passaggi tra configurazioni vedi [come orientarsi](ESPERIMENTI.md#come-orientarsi).
 
 ## 1. Prima installazione
 
